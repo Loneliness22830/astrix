@@ -21,10 +21,10 @@
         </ControlTemplate>
       </Setter.Value></Setter>
     </Style>
-    <Style TargetType="ListBoxItem">
+    <Style x:Key="TabStyle" TargetType="ListBoxItem">
       <Setter Property="Template"><Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
-          <Border x:Name="b" CornerRadius="10" Padding="12,3,4,3" Margin="0,0,4,0" Width="190">
+          <Border x:Name="b" CornerRadius="10" Padding="12,3,4,3" Margin="0,0,4,0" Width="210" Height="36">
             <ContentPresenter/>
           </Border>
           <ControlTemplate.Triggers>
