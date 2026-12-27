@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
+using System.Windows.Threading;
 using System.Net;
 using System.Text.Json;
 using System.Windows.Media;
@@ -15,16 +17,20 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace Astrix;
 
-public record Entry(string Url, string Title);
+public record Entry(string Url, string Title, bool Pinned = false, bool Active = false);
 
 public class Tab : INotifyPropertyChanged
 {
-    string _title = "Нова вкладка";
-    public string Title { get => _title; set { _title = value; PropertyChanged?.Invoke(this, new(nameof(Title))); } }
-    ImageSource? _icon;
-    public ImageSource? Icon { get => _icon; set { _icon = value; PropertyChanged?.Invoke(this, new(nameof(Icon))); } }
+    string _title = "Нова вкладка"; bool _pinned; ImageSource? _icon; WebView2? _view;
+    void Changed() => PropertyChanged?.Invoke(this, new(null));
+    public string Title { get => _title; set { _title = value; Changed(); } }
+    public bool Pinned { get => _pinned; set { _pinned = value; Changed(); } }
+    public ImageSource? Icon { get => _icon; set { _icon = value; Changed(); } }
+    public WebView2? View { get => _view; set { _view = value; Changed(); } }
+    public string Label => (Pinned ? "📌 " : "") + Title;
+    public double Dim => View == null ? 0.55 : 1;
     public string Url { get; set; } = "";
-    public WebView2 View { get; } = new() { DefaultBackgroundColor = System.Drawing.Color.FromArgb(10, 18, 51) };
+    public DateTime LastUsed { get; set; } = DateTime.Now;
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
@@ -32,20 +38,34 @@ public partial class MainWindow : Window
 {
     const string Home = "astrix:newtab";
     static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Astrix");
-    readonly List<Entry> _marks = Load("bookmarks.json"), _history = Load("history.json");
+    static readonly List<Entry> _marks = Load("bookmarks.json"), _history = Load("history.json"), _unblocked = Load("unblocked.json");
+    readonly bool _private;
+    static readonly string[] Ads = { "doubleclick.net", "googlesyndication.com", "google-analytics.com", "googletagmanager.com", "googletagservices.com", "adservice.google.com", "amazon-adsystem.com", "adnxs.com", "taboola.com", "outbrain.com", "criteo.com", "criteo.net", "scorecardresearch.com", "hotjar.com", "mc.yandex.ru", "an.yandex.ru", "rubiconproject.com", "pubmatic.com", "openx.net", "connect.facebook.net" };
     bool _restoring = true; Tab? _drag;
     readonly ObservableCollection<Tab> _tabs = new();
     readonly Stack<string> _closed = new();
-    Task<CoreWebView2Environment>? _env;
+    static Task<CoreWebView2Environment>? _env;
     bool _full; WindowState _before;
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 
     Tab? Current => Tabs.SelectedItem as Tab;
 
-    public MainWindow()
+    public MainWindow() : this(false) { }
+
+    MainWindow(bool isPrivate)
     {
+        _private = isPrivate;
         InitializeComponent();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        timer.Tick += (_, _) =>
+        {
+            foreach (var t in _tabs.Where(t => t != Current && !t.Pinned && DateTime.Now - t.LastUsed > TimeSpan.FromMinutes(10)))
+                if (t.View?.CoreWebView2?.IsDocumentPlayingAudio == false) Unload(t);
+        };
+        timer.Start();
+        Closed += (_, _) => { timer.Stop(); foreach (var t in _tabs) Unload(t); };
+        Tabs.MouseRightButtonUp += (_, e) => { if (e.OriginalSource is FrameworkElement { DataContext: Tab t }) TabMenu(t); };
         Tabs.ItemsSource = _tabs;
         SourceInitialized += (_, _) => { int on = 1; DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref on, 4); };
         PreviewKeyDown += Keys;
@@ -62,11 +82,11 @@ public partial class MainWindow : Window
         DrawBar();
         Loaded += async (_, _) =>
         {
+            if (_private) { await Open(Home); return; }
             var last = Load("session.json");
-            foreach (var entry in last) await Open(entry.Url);
-            var active = last.FindIndex(x => x.Title == "active");
-            if (active >= 0 && active < _tabs.Count) Tabs.SelectedIndex = active;
+            foreach (var x in last) _tabs.Add(new Tab { Url = x.Url, Title = x.Title is "" or "active" ? x.Url : x.Title, Pinned = x.Pinned });
             if (_tabs.Count == 0) await Open(Home);
+            else Tabs.SelectedIndex = Math.Max(0, last.FindIndex(x => x.Active));
             _restoring = false;
         };
     }
@@ -75,22 +95,39 @@ public partial class MainWindow : Window
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Astrix", "Profile"),
         new CoreWebView2EnvironmentOptions { Language = "uk" });
 
-    async Task Open(string url)
+    Task Open(string url)
     {
         var tab = new Tab { Url = url };
-        Pages.Children.Add(tab.View);
         _tabs.Add(tab);
         Tabs.SelectedItem = tab;
+        return Task.CompletedTask;
+    }
+
+    async Task Wake(Tab tab)
+    {
+        var view = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(10, 18, 51) };
+        tab.View = view;
+        Pages.Children.Add(view);
         try
         {
-            await tab.View.EnsureCoreWebView2Async(await Env());
-            var core = tab.View.CoreWebView2;
-            core.Settings.IsPasswordAutosaveEnabled = true;
+            var env = await Env();
+            var options = env.CreateCoreWebView2ControllerOptions();
+            options.IsInPrivateModeEnabled = _private;
+            await view.EnsureCoreWebView2Async(env, options);
+            if (tab.View != view) return;
+            var core = view.CoreWebView2;
+            foreach (var domain in Ads)
+            {
+                core.AddWebResourceRequestedFilter($"*://{domain}/*", CoreWebView2WebResourceContext.All);
+                core.AddWebResourceRequestedFilter($"*://*.{domain}/*", CoreWebView2WebResourceContext.All);
+            }
+            core.WebResourceRequested += (_, e) => { if (Blocking(tab.Url)) e.Response = env.CreateWebResourceResponse(null, 403, "Blocked", ""); };
+            core.Settings.IsPasswordAutosaveEnabled = !_private;
             core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; Sync(); };
             core.SourceChanged += (_, _) => { tab.Url = core.Source == "about:blank" ? Home : core.Source; Sync(); SaveSession(); };
             core.NavigationCompleted += (_, e) =>
             {
-                if (!e.IsSuccess || !core.Source.StartsWith("http")) return;
+                if (_private || !e.IsSuccess || !core.Source.StartsWith("http")) return;
                 _history.RemoveAll(x => x.Url == core.Source);
                 _history.Insert(0, new(core.Source, core.DocumentTitle));
                 if (_history.Count > 2000) _history.RemoveAt(2000);
@@ -112,12 +149,12 @@ public partial class MainWindow : Window
             core.NewWindowRequested += async (_, e) => { e.Handled = true; await Open(e.Uri); };
             core.WindowCloseRequested += (_, _) => Close(tab);
             core.ContainsFullScreenElementChanged += (_, _) => FullScreen(core.ContainsFullScreenElement);
-            Go(core, url);
-            if (url == Home && Current == tab) Address.Focus();
+            Go(core, tab.Url);
+            if (tab.Url == Home && Current == tab) Address.Focus();
         }
         catch (Exception ex)
         {
-            if (_tabs.Contains(tab)) MessageBox.Show("Не вдалося запустити WebView2.\n" + ex.Message, "Astrix");
+            if (tab.View == view && _tabs.Contains(tab)) MessageBox.Show("Не вдалося запустити WebView2.\n" + ex.Message, "Astrix");
         }
     }
 
@@ -128,8 +165,7 @@ public partial class MainWindow : Window
         _closed.Push(tab.Url);
         bool selected = Current == tab;
         _tabs.RemoveAt(i);
-        Pages.Children.Remove(tab.View);
-        tab.View.Dispose();
+        Unload(tab);
         if (_tabs.Count == 0) base.Close();
         else if (selected) Tabs.SelectedIndex = Math.Min(i, _tabs.Count - 1);
         if (_tabs.Count > 0) SaveSession();
@@ -143,14 +179,80 @@ public partial class MainWindow : Window
         var url = Current?.Url ?? "";
         if (!Address.IsKeyboardFocused) Address.Text = url == Home ? "" : url;
         Star.Content = _marks.Any(x => x.Url == url) ? "★" : "☆";
-        Title = Current == null ? "Astrix" : Current.Title + " — Astrix";
+        Title = Current == null ? "Astrix" : Current.Title + (_private ? " — Приватне вікно" : " — Astrix");
     }
 
     void TabChanged(object s, SelectionChangedEventArgs e)
     {
-        foreach (var t in _tabs) t.View.Visibility = t == Current ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var old in e.RemovedItems.OfType<Tab>()) old.LastUsed = DateTime.Now;
+        foreach (var t in _tabs)
+        {
+            if (t.View == null) continue;
+            t.View.Visibility = t == Current ? Visibility.Visible : Visibility.Collapsed;
+            if (t.View.CoreWebView2 is { } core) core.MemoryUsageTargetLevel = t == Current ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
+        }
         Keyboard.ClearFocus();
+        if (Current is { View: null } asleep) _ = Wake(asleep);
         Sync();
+    }
+
+    void Unload(Tab tab)
+    {
+        if (tab.View is not { } view) return;
+        tab.View = null;
+        Pages.Children.Remove(view);
+        view.Dispose();
+    }
+
+    static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : "";
+    static bool Blocking(string url) => !_unblocked.Any(x => x.Url == Host(url));
+
+    void TabMenu(Tab tab)
+    {
+        var menu = new ContextMenu();
+        void Add(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); menu.Items.Add(item); }
+        Add(tab.Pinned ? "Відкріпити" : "Закріпити", () =>
+        {
+            tab.Pinned = !tab.Pinned;
+            _tabs.Move(_tabs.IndexOf(tab), Math.Max(0, _tabs.Count(t => t.Pinned) - (tab.Pinned ? 1 : 0)));
+            SaveSession();
+        });
+        if (tab != Current) Add("Приспати", () => Unload(tab));
+        Add("Закрити", () => Close(tab));
+        menu.IsOpen = true;
+    }
+
+    void ImportChrome()
+    {
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\User Data\Default\Bookmarks");
+        try
+        {
+            using var json = JsonDocument.Parse(File.ReadAllText(path));
+            int before = _marks.Count;
+            void Walk(JsonElement node)
+            {
+                if (node.ValueKind != JsonValueKind.Object) return;
+                if (node.TryGetProperty("url", out var url) && url.GetString() is { } address && address.StartsWith("http") && !_marks.Any(x => x.Url == address))
+                    _marks.Add(new(address, node.GetProperty("name").GetString() ?? address));
+                if (node.TryGetProperty("children", out var children)) foreach (var child in children.EnumerateArray()) Walk(child);
+            }
+            foreach (var root in json.RootElement.GetProperty("roots").EnumerateObject()) Walk(root.Value);
+            Save("bookmarks.json", _marks); DrawBar(); Sync();
+            MessageBox.Show($"Додано закладок: {_marks.Count - before}", "Astrix");
+        }
+        catch (Exception ex) { MessageBox.Show("Не вдалося прочитати закладки Chrome.\n" + ex.Message, "Astrix"); }
+    }
+
+    async Task ShowMemory()
+    {
+        var env = await Env();
+        long total = Process.GetCurrentProcess().PrivateMemorySize64;
+        foreach (var info in env.GetProcessInfos())
+        {
+            try { using var p = Process.GetProcessById(info.ProcessId); total += p.PrivateMemorySize64; }
+            catch (ArgumentException) { }
+        }
+        MessageBox.Show($"Astrix зараз займає близько {total / 1048576} МБ.\nВкладок: {_tabs.Count}, з них спить: {_tabs.Count(t => t.View == null)}.", "Astrix");
     }
 
     static string ToUrl(string text)
@@ -182,7 +284,7 @@ public partial class MainWindow : Window
 
     void SaveSession()
     {
-        if (!_restoring) Save("session.json", _tabs.Select(t => new Entry(t.Url, t == Current ? "active" : "")).ToList());
+        if (!_restoring) Save("session.json", _tabs.Select(t => new Entry(t.Url, t.Title, t.Pinned, t == Current)).ToList());
     }
 
     void Go(CoreWebView2 core, string url)
@@ -220,16 +322,16 @@ public partial class MainWindow : Window
     void ShowHistory()
     {
         var rows = string.Concat(_history.Take(300).Select(x => $"<a href=\"{H(x.Url)}\">{H(x.Title)}<small>{H(x.Url)}</small></a>"));
-        if (Current?.View.CoreWebView2 is { } core) core.NavigateToString(Page("Історія", "<h2>Історія</h2><div class=h>" + (rows.Length > 0 ? rows : "<p>Тут з’являться відвідані сайти.</p>") + "</div>"));
+        if (Current?.View?.CoreWebView2 is { } core) core.NavigateToString(Page("Історія", "<h2>Історія</h2><div class=h>" + (rows.Length > 0 ? rows : "<p>Тут з’являться відвідані сайти.</p>") + "</div>"));
     }
 
     void DrawBar()
     {
         Bar.Children.Clear();
-        foreach (var mark in _marks)
+        foreach (var mark in _marks.Take(15))
         {
             var button = new Button { Content = new TextBlock { Text = mark.Title, MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(10, 0, 10, 0) }, FontSize = 13, Height = 28, ToolTip = mark.Url };
-            button.Click += (_, _) => { if (Current?.View.CoreWebView2 is { } core) Go(core, mark.Url); };
+            button.Click += (_, _) => { if (Current?.View?.CoreWebView2 is { } core) Go(core, mark.Url); };
             Bar.Children.Add(button);
         }
     }
@@ -247,7 +349,22 @@ public partial class MainWindow : Window
         var menu = new ContextMenu { PlacementTarget = MenuBtn };
         void Add(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); menu.Items.Add(item); }
         Add("Історія (Ctrl+H)", ShowHistory);
-        Add("Завантаження (Ctrl+J)", () => Current?.View.CoreWebView2?.OpenDefaultDownloadDialog());
+        Add("Завантаження (Ctrl+J)", () => Current?.View?.CoreWebView2?.OpenDefaultDownloadDialog());
+        Add("Нове приватне вікно (Ctrl+Shift+N)", () => new MainWindow(true).Show());
+        var site = Host(Current?.Url ?? "");
+        if (site != "") Add(Blocking(Current!.Url) ? "Вимкнути блокування реклами тут" : "Увімкнути блокування реклами тут", () =>
+        {
+            if (_unblocked.RemoveAll(x => x.Url == site) == 0) _unblocked.Add(new(site, site));
+            Save("unblocked.json", _unblocked);
+            Current?.View?.CoreWebView2?.Reload();
+        });
+        Add("Усі закладки", () =>
+        {
+            var rows = string.Concat(_marks.Select(x => $"<a href=\"{H(x.Url)}\">{H(x.Title)}<small>{H(x.Url)}</small></a>"));
+            Current?.View?.CoreWebView2?.NavigateToString(Page("Закладки", "<h2>Закладки</h2><div class=h>" + rows + "</div>"));
+        });
+        Add("Перенести закладки з Chrome", ImportChrome);
+        Add("Скільки пам’яті займає", () => _ = ShowMemory());
         Add("Очистити історію", () =>
         {
             if (MessageBox.Show("Видалити всю історію адресного рядка?", "Astrix", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
@@ -272,8 +389,8 @@ public partial class MainWindow : Window
     void Navigate(string url)
     {
         Popup.IsOpen = false;
-        if (Current?.View.CoreWebView2 is not { } core) return;
-        Current.View.Focus();
+        if (Current?.View?.CoreWebView2 is not { } core) return;
+        Current.View?.Focus();
         Go(core, url);
     }
 
@@ -322,20 +439,21 @@ public partial class MainWindow : Window
         bool ctrl = mods.HasFlag(ModifierKeys.Control), shift = mods.HasFlag(ModifierKeys.Shift);
         if (mods.HasFlag(ModifierKeys.Alt)) return;
         if (e.Key == Key.F11) { e.Handled = true; FullScreen(!_full); }
-        else if (e.Key == Key.F5) { e.Handled = true; Current?.View.CoreWebView2?.Reload(); }
+        else if (e.Key == Key.F5) { e.Handled = true; Current?.View?.CoreWebView2?.Reload(); }
         else if (!ctrl) return;
         else if (e.Key == Key.T) { e.Handled = true; if (!shift) await Open(Home); else if (_closed.Count > 0) await Open(_closed.Pop()); }
         else if (e.Key == Key.W) { e.Handled = true; if (Current is { } t) Close(t); }
+        else if (e.Key == Key.N && shift) { e.Handled = true; new MainWindow(true).Show(); }
         else if (e.Key == Key.D) { e.Handled = true; ToggleMark(); }
         else if (e.Key == Key.H) { e.Handled = true; ShowHistory(); }
-        else if (e.Key == Key.J) { e.Handled = true; Current?.View.CoreWebView2?.OpenDefaultDownloadDialog(); }
+        else if (e.Key == Key.J) { e.Handled = true; Current?.View?.CoreWebView2?.OpenDefaultDownloadDialog(); }
         else if (e.Key == Key.L) { e.Handled = true; if (_full) FullScreen(false); Address.Focus(); Address.SelectAll(); }
         else if (e.Key == Key.Tab) { e.Handled = true; Tabs.SelectedIndex = (Tabs.SelectedIndex + (shift ? _tabs.Count - 1 : 1)) % _tabs.Count; }
     }
 
     async void NewClick(object s, RoutedEventArgs e) => await Open(Home);
     void CloseClick(object s, RoutedEventArgs e) { if (((FrameworkElement)s).DataContext is Tab t) Close(t); }
-    void BackClick(object s, RoutedEventArgs e) => Current?.View.CoreWebView2?.GoBack();
-    void FwdClick(object s, RoutedEventArgs e) => Current?.View.CoreWebView2?.GoForward();
-    void ReloadClick(object s, RoutedEventArgs e) => Current?.View.CoreWebView2?.Reload();
+    void BackClick(object s, RoutedEventArgs e) => Current?.View?.CoreWebView2?.GoBack();
+    void FwdClick(object s, RoutedEventArgs e) => Current?.View?.CoreWebView2?.GoForward();
+    void ReloadClick(object s, RoutedEventArgs e) => Current?.View?.CoreWebView2?.Reload();
 }

@@ -10,7 +10,7 @@
               <DockPanel Width="194" Background="Transparent">
                 <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,8,0"/>
                 <Button DockPanel.Dock="Right" Content="×" Height="26" MinWidth="26" Click="CloseClick" ToolTip="Закрити вкладку"/>
-                <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" Foreground="{StaticResource Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding Label}" ToolTip="{Binding Title}" Opacity="{Binding Dim}" Foreground="{StaticResource Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
               </DockPanel>
             </DataTemplate></ListBox.ItemTemplate>
           </ListBox>
