@@ -9,7 +9,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>Lumen</AssemblyName>
     <RootNamespace>Lumen</RootNamespace>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <Product>Lumen</Product>
     <Company>Lumen</Company>
     <AssemblyTitle>Lumen</AssemblyTitle>
@@ -30,5 +30,7 @@
     <Resource Include="assets\lumen.png" />
     <Resource Include="fonts\*.ttf" />
     <EmbeddedResource Include="assets\blocklist.txt" LogicalName="blocklist" />
+    <EmbeddedResource Include="assets\readability.js" LogicalName="readability" />
+    <EmbeddedResource Include="assets\reader.js" LogicalName="reader" />
   </ItemGroup>
 </Project>

@@ -39,6 +39,7 @@ namespace Lumen
             sleep.Tick += (s, a) => SleepIdle();
             sleep.Start();
             Updater.Start();
+            System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += (s, a) => { if (a.IsAvailable) Dispatcher.BeginInvoke(new Action(async () => { await Task.Delay(1500); foreach (var t in Lumen.MainWindow.All.SelectMany(w => w.Tabs).ToList()) t.NetBack(); })); };
 #if SELFTEST
             if (e.Args.Contains("--selftest")) SelfTest.Run();
 #endif

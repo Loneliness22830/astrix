@@ -6,6 +6,7 @@
     <SolidColorBrush x:Key="Clear" Color="Transparent"/>
 
     <Style x:Key="BaseButton" TargetType="Button">
+      <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
       <Setter Property="Focusable" Value="False"/>
       <Setter Property="Cursor" Value="Arrow"/>
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>

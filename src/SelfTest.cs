@@ -15,7 +15,7 @@ using System.Windows.Interop;
 
 namespace Lumen
 {
-    static class SelfTest
+    static partial class SelfTest
     {
         static readonly string Out = Environment.GetEnvironmentVariable("LUMEN_OUT") ?? ".";
         static readonly StringBuilder Log = new StringBuilder(); static int _bad, _shot;
@@ -56,13 +56,14 @@ namespace Lumen
                         {
                             var p = c.Request.Url.AbsolutePath; var r = c.Response;
                             if (p == "/seg.mp4") { var sb = File.ReadAllBytes(Environment.GetEnvironmentVariable("LUMEN_SEG")); r.ContentType = "video/mp4"; r.OutputStream.Write(sb, 0, sb.Length); r.Close(); return; }
+                            if (p == "/hint") { var hb = Encoding.UTF8.GetBytes("[" + Links.Json(c.Request.QueryString["q"] ?? "") + ",[" + string.Join(",", new[] { "котики", "котики смішні", "котики малюнок" }.Select(Links.Json)) + "],[],{}]"); _hints++; r.ContentType = "text/javascript; charset=UTF-8"; r.OutputStream.Write(hb, 0, hb.Length); r.Close(); return; }
                             if (p == "/file.bin")
                             {
                                 r.ContentType = "application/octet-stream"; r.AddHeader("Content-Disposition", "attachment; filename=lumen-test.bin"); r.ContentLength64 = 6000000;
                                 var buf = new byte[200000]; for (int i = 0; i < 30; i++) { await r.OutputStream.WriteAsync(buf, 0, buf.Length); await Task.Delay(90); }
                                 r.Close(); return;
                             }
-                            string body = p == "/long" ? "<title>Довга</title><body style='height:9000px'>початок" + string.Concat(Enumerable.Repeat("<p>лампа світло лампа</p>", 20))
+                            string body = Extra(p) ?? (p == "/long" ? "<title>Довга</title><body style='height:9000px'>початок" + string.Concat(Enumerable.Repeat("<p>лампа світло лампа</p>", 20))
                                 : p == "/form" ? "<title>Форма</title><textarea id=t></textarea>"
                                 : p == "/ads" ? "<title>Реклама</title><script>window.ad='wait'</script><script src='https://static.criteo.net/js/ld/ld.js' onload=\"ad='loaded'\" onerror=\"ad='blocked'\"></script>"
                                 : p == "/popup" ? "<title>Батько</title><a id=a target=_blank rel=opener href=/child>x</a><button id=b onclick=\"window.k=window.open('/child','','width=400,height=300')\">відкрити</button>"
@@ -72,7 +73,7 @@ namespace Lumen
                                 : p == "/googleout" ? "<title>Google</title><a href='https://accounts.google.com/ServiceLogin?hl=uk'>Увійти</a>"
                                 : p == "/auto" ? "<title>Сама</title><script>setTimeout(()=>window.open('/child'),300)</script>"
                                 : p == "/child" ? "<title>Дитина</title><script>document.title=window.opener?'Дитина з батьком':'Дитина сама'</script>"
-                                : "<title>Сторінка " + p.Trim('/') + "</title><h1>" + p + "</h1><script>window.mark=0</script>";
+                                : "<title>Сторінка " + p.Trim('/') + "</title><h1>" + p + "</h1><script>window.mark=0</script>");
                             var b = Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8>" + body); r.ContentType = "text/html; charset=utf-8"; r.OutputStream.Write(b, 0, b.Length); r.Close();
                         }
                         catch (Exception) { }
@@ -109,6 +110,7 @@ namespace Lumen
                 Shot("restored"); return;
             }
             Serve();
+            if (stage == "new") { await Fresh(w); return; }
             if (stage == "film")
             {
                 var f = w.Current; await Load(f, B + "film"); await Until(() => false, 25); Say("     Відео: " + await Js(f, "st") + ", програє " + await Js(f, "v.currentTime")); Say("     Пам'ять із відео: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail()); return;

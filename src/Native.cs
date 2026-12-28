@@ -54,6 +54,9 @@ namespace Lumen
             try { return GetProcessTimes(h, out _, out _, out var k, out var u) ? (k + u) / 10000.0 : 0; } finally { CloseHandle(h); }
         }
 
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)] static extern string SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint flags, IntPtr token);
+        public static string DownloadsFolder() { try { return SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, IntPtr.Zero); } catch (Exception) { return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"); } }
+
         public const uint NOSIZE = 1, NOMOVE = 2, NOZORDER = 4, NOACTIVATE = 16, FRAMECHANGED = 32;
 
         public static void Dwm(IntPtr h, int attr, int v) { try { DwmSetWindowAttribute(h, attr, ref v, 4); } catch (Exception) { } }

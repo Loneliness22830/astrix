@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -12,7 +14,14 @@ using System.Windows.Shell;
 
 namespace Lumen
 {
-    public class TabGroup { public string Name; public bool Collapsed; }
+    public class TabGroup
+    {
+        public string Name; public bool Collapsed; public int Color;
+        public static readonly string[] Names = { "Синій", "Зелений", "Фіолетовий", "Помаранчевий", "Рожевий", "Бірюзовий", "Жовтий", "Сірий" };
+        public static readonly string[] Paints = { "#5B8CFF", "#2FB67C", "#9B6BFF", "#F0883E", "#EF5B87", "#2BB3C9", "#E0B02E", "#8A97B8" };
+        public static Color Tint(int i) => (Color)ColorConverter.ConvertFromString(Paints[Math.Abs(i) % Paints.Length]);
+        public static Brush Paint(int i) { var b = new SolidColorBrush(Tint(i)); b.Freeze(); return b; }
+    }
 
     /// Щось, що стоїть на полиці й плавно переїжджає
     public abstract class ShelfItem : Border
@@ -36,6 +45,7 @@ namespace Lumen
         readonly TextBlock _title = Ui.Text("", 13.5), _note = Ui.Text("", 12);
         readonly Button _sound = new Button { FontSize = 12 }, _close = new Button { Content = "\uE711", ToolTip = "Закрити (Ctrl+W)" };
         readonly Grid _g = new Grid(), _face = new Grid { Width = 20, Height = 20 };
+        readonly TextBlock _news = new TextBlock { FontSize = 10.5, FontWeight = FontWeights.Bold, Margin = new Thickness(5, 0, 5, 1) }; readonly Border _badge = new Border { CornerRadius = new CornerRadius(8), Height = 16, MinWidth = 16, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 7, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
         bool _spinning;
 
         public TabView(Tab t, Shelf shelf)
@@ -49,20 +59,25 @@ namespace Lumen
             foreach (var u in new UIElement[] { _tile, _icon, _glyph, _spin }) _face.Children.Add(u);
             void Put(UIElement e, int c) { Grid.SetColumn(e, c); _g.Children.Add(e); }
             Put(_light, 0); Put(_face, 1); Put(_title, 2); Put(_note, 3); Put(_sound, 4); Put(_close, 5);
+            _news.HorizontalAlignment = HorizontalAlignment.Center; _news.SetResourceReference(TextBlock.ForegroundProperty, "OnAccent"); _badge.SetResourceReference(BackgroundProperty, "Accent"); _badge.Child = _news; Grid.SetColumnSpan(_badge, 6); _g.Children.Add(_badge);
             Child = _g;
             _close.Click += (s, e) => t.Window?.CloseTab(t); _sound.Click += (s, e) => t.ToggleMute();
             t.Changed += OnChanged;
-            MouseEnter += (s, e) => Look(); MouseLeave += (s, e) => Look();
+            MouseEnter += (s, e) => { Look(); t.Window?.PeekOver(this); }; MouseLeave += (s, e) => { Look(); t.Window?.PeekOut(); };
             PreviewMouseLeftButtonDown += (s, e) =>
             {
                 if (_close.IsMouseOver || _sound.IsMouseOver || t.Window == null) return;
+                t.Window.PeekOut();
+                if (Keyboard.Modifiers == ModifierKeys.Control || Keyboard.Modifiers == ModifierKeys.Shift) { t.Window.Mark(t, Keyboard.Modifiers == ModifierKeys.Shift); e.Handled = true; return; }
+                t.Window.Unmark();
                 TabDrag.Begin(t, e.GetPosition(this)); t.Window.Select(t); e.Handled = true;
             };
             PreviewMouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { t.Window?.CloseTab(t); e.Handled = true; } };
-            MouseRightButtonUp += (s, e) => { t.Window?.TabMenu(t, this); e.Handled = true; };
+            MouseRightButtonUp += (s, e) => { t.Window?.PeekOut(); t.Window?.TabMenu(t, this); e.Handled = true; };
             OnChanged(t);
         }
         public void Detach() { Tab.Changed -= OnChanged; Spin(false); }
+        public void Renew() => OnChanged(Tab);
 
         static readonly Color[] Paints = { Color.FromRgb(47, 107, 255), Color.FromRgb(31, 138, 91), Color.FromRgb(122, 79, 224), Color.FromRgb(184, 90, 18), Color.FromRgb(196, 50, 94), Color.FromRgb(20, 128, 150) };
         // Свої кольори для сайтів, у яких іконки ще не завантажено
@@ -75,22 +90,22 @@ namespace Lumen
 
         void OnChanged(Tab t)
         {
-            _title.Text = t.Title;
-            ToolTip = t.Internal ? (_shelf.Compact || _shelf.Flat || t.Pinned ? t.Title : null) : t.Title + "\n" + Urls.Pretty(t.Url) + (t.Asleep ? "\nСпить і не займає пам'ять" : "");
+            _title.Text = t.Shown; int news = t.Pinned || _shelf.Compact ? t.Unread : 0; _news.Text = news > 99 ? "99+" : news.ToString(); _badge.Visibility = news > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ToolTip = Store.Settings.Peek ? null : t.Internal ? (_shelf.Compact || _shelf.Flat || t.Pinned ? t.Shown : null) : t.Shown + "\n" + Urls.Pretty(t.Url) + (t.Asleep ? "\nСпить і не займає пам'ять" : "");
             Spin(t.Loading);
             Visibility V(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
             _spin.Visibility = V(t.Loading); _icon.Source = t.Icon; _icon.Visibility = V(!t.Loading && t.Icon != null);
             _glyph.Visibility = V(!t.Loading && t.Internal); _tile.Visibility = V(!t.Loading && t.Icon == null && !t.Internal);
             var h = Urls.Host(t.Url); _letter.Text = h == "" ? "?" : h.Substring(0, 1).ToUpper(); _tile.Background = Paint(h);
             _glyph.Text = t.Url == Urls.History ? "\uE81C" : t.Url == Urls.Bookmarks ? "\uE734" : t.Url == Urls.Downloads ? "\uE896" : t.Url == Urls.Settings ? "\uE713" : t.Url == Urls.Load ? "\uE9D9" : "\uE721";
-            _sound.Content = t.Muted ? "\uE74F" : "\uE767"; _sound.ToolTip = t.Muted ? "Увімкнути звук" : "Вимкнути звук";
+            _sound.Content = t.Quiet ? "\uE74F" : "\uE767"; _sound.ToolTip = t.Quiet ? "Увімкнути звук" : "Вимкнути звук";
             Look();
         }
 
         public void Look()
         {
             var t = Tab; bool sel = t.Selected, tile = t.Pinned, flat = _shelf.Flat, small = !tile && (_shelf.Compact || flat && Width < 74), icon = tile || small;
-            SetResourceReference(BackgroundProperty, sel ? "Selected" : IsMouseOver ? "Hover" : tile ? "Tile" : "Clear");
+            SetResourceReference(BackgroundProperty, sel || t.Marked ? "Selected" : IsMouseOver ? "Hover" : tile ? "Tile" : "Clear");
             CornerRadius = new CornerRadius(flat ? 11 : tile ? 14 : 12);
             _g.ColumnDefinitions[0].Width = new GridLength(icon ? 0 : 14); _g.ColumnDefinitions[1].Width = icon ? new GridLength(1, GridUnitType.Star) : new GridLength(20); _g.ColumnDefinitions[2].Width = icon ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
             Padding = icon ? new Thickness(0) : new Thickness(8, 0, 6, 0);
@@ -99,12 +114,13 @@ namespace Lumen
             _title.Opacity = t.Asleep ? .72 : 1; _face.Opacity = t.Asleep ? .55 : 1;
             _light.Visibility = icon || t.Internal ? Visibility.Collapsed : Visibility.Visible;
             _light.Height = awake ? Math.Min(26, 9 + mb / 11) : 5;
-            _light.SetResourceReference(BackgroundProperty, awake ? "Accent" : "Line");
-            _light.Effect = awake ? new DropShadowEffect { ShadowDepth = 0, BlurRadius = Math.Min(18, 6 + mb / 16), Color = Theme.Get(_shelf, "Accent"), Opacity = .9 } : null;
+            var tint = t.Group == null ? Theme.Get(_shelf, "Accent") : TabGroup.Tint(t.Group.Color); if (awake && t.Group != null) _light.Background = TabGroup.Paint(t.Group.Color); else _light.SetResourceReference(BackgroundProperty, awake ? "Accent" : "Line");
+            BorderThickness = new Thickness(t.Marked ? 1.5 : 0); if (t.Marked) SetResourceReference(BorderBrushProperty, "Accent");
+            _light.Effect = awake ? new DropShadowEffect { ShadowDepth = 0, BlurRadius = Math.Min(18, 6 + mb / 16), Color = tint, Opacity = .9 } : null;
             bool hot = !icon && (IsMouseOver && (!flat || Width > 104) || flat && sel);
             _note.Text = t.Asleep ? "спить" : awake && mb > 0 ? Math.Max(1, mb).ToString("0") + " МБ" : "";
-            _note.Visibility = icon || hot || flat && Width < 170 || t.Audio || t.Muted ? Visibility.Collapsed : Visibility.Visible;
-            _sound.Visibility = !icon && (t.Audio || t.Muted) ? Visibility.Visible : Visibility.Collapsed;
+            _note.Visibility = icon || hot || flat && Width < 170 || t.Audio || t.Quiet ? Visibility.Collapsed : Visibility.Visible;
+            _sound.Visibility = !icon && (t.Audio || t.Muted || t.Quiet && t.View != null) ? Visibility.Visible : Visibility.Collapsed;
             _close.Visibility = hot ? Visibility.Visible : Visibility.Collapsed;
             _title.Visibility = icon ? Visibility.Collapsed : Visibility.Visible;
         }
@@ -117,19 +133,32 @@ namespace Lumen
             if (a != null) Timeline.SetDesiredFrameRate(a, 30);
             _angle.BeginAnimation(RotateTransform.AngleProperty, a);
         }
+
+        // Щоб вкладки бачив екранний диктор
+        protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+        class Peer : FrameworkElementAutomationPeer, IInvokeProvider
+        {
+            public Peer(TabView v) : base(v) { }
+            Tab T => ((TabView)Owner).Tab;
+            protected override string GetNameCore() => "Вкладка: " + T.Shown + (T.Asleep ? ", спить" : "") + (T.Audio ? ", грає звук" : "");
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.TabItem;
+            protected override string GetClassNameCore() => "TabView";
+            public override object GetPattern(PatternInterface p) => p == PatternInterface.Invoke ? this : base.GetPattern(p);
+            public void Invoke() => Owner.Dispatcher.BeginInvoke(new Action(() => T.Window?.Select(T)));
+        }
     }
 
     public class GroupHead : ShelfItem
     {
         public readonly TabGroup Group;           // null: вкладки без групи
-        readonly TextBlock _name = Ui.Text("", 13, true), _count = Ui.Text("", 12.5), _arrow = Ui.Glyph("\uE70D", 9);
+        readonly TextBlock _name = Ui.Text("", 13, true), _count = Ui.Text("", 12.5), _arrow = Ui.Glyph("\uE70D", 9); readonly Ellipse _dot = new Ellipse { Width = 9, Height = 9, Margin = new Thickness(1, 1, 9, 0), VerticalAlignment = VerticalAlignment.Center };
         public GroupHead(TabGroup g, Shelf shelf)
         {
             Group = g; CornerRadius = new CornerRadius(9); Padding = new Thickness(10, 0, 10, 0);
             foreach (var t in new[] { _name, _count }) t.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             _name.TextWrapping = TextWrapping.NoWrap; _name.TextTrimming = TextTrimming.CharacterEllipsis;
             var d = new DockPanel(); DockPanel.SetDock(_count, Dock.Right); d.Children.Add(_count);
-            if (g != null) { _arrow.Margin = new Thickness(0, 1, 8, 0); d.Children.Add(_arrow); }
+            if (g != null) { _arrow.Margin = new Thickness(8, 1, 0, 0); DockPanel.SetDock(_arrow, Dock.Right); d.Children.Insert(0, _arrow); d.Children.Add(_dot); }
             d.Children.Add(_name); Child = d;
             if (g == null) return;
             MouseEnter += (s, e) => SetResourceReference(BackgroundProperty, "Hover"); MouseLeave += (s, e) => Background = Brushes.Transparent;
@@ -138,7 +167,7 @@ namespace Lumen
         }
         public void Update(int n, bool compact)
         {
-            _name.Text = Group?.Name ?? "Без групи"; _count.Text = compact ? "" : n.ToString(); _arrow.Text = Group?.Collapsed == true ? "\uE76C" : "\uE70D";
+            _name.Text = Group?.Name ?? "Без групи"; if (Group != null) _dot.Fill = TabGroup.Paint(Group.Color); _count.Text = compact ? "" : n.ToString(); _arrow.Text = Group?.Collapsed == true ? "\uE76C" : "\uE70D";
             _name.Visibility = compact ? Visibility.Collapsed : Visibility.Visible; ToolTip = compact ? _name.Text : null;
         }
     }
@@ -150,7 +179,7 @@ namespace Lumen
         public MainWindow Owner;
         public readonly List<TabView> Items = new List<TabView>();
         readonly List<GroupHead> _heads = new List<GroupHead>();
-        readonly Button _plus = new Button { ToolTip = "Нова вкладка (Ctrl+T)", HorizontalContentAlignment = HorizontalAlignment.Left };
+        readonly Button _plus = new Button { ToolTip = "Нова вкладка (Ctrl+T). Середній клац відкриє скопійоване посилання, правий покаже закриті вкладки", HorizontalContentAlignment = HorizontalAlignment.Left };
         readonly TranslateTransform _plusMove = new TranslateTransform(); readonly TextBlock _plusText = Ui.Text("Нова вкладка", 13.5);
         public TabView Dragged; public bool Compact, Flat;       // Flat: вкладки в один рядок, зверху чи знизу
 
@@ -159,6 +188,7 @@ namespace Lumen
             var p = new StackPanel { Orientation = Orientation.Horizontal }; var g = Ui.Glyph("\uE710", 14, "Text"); g.Margin = new Thickness(14, 0, 14, 0); p.Children.Add(g); p.Children.Add(_plusText);
             _plus.Content = p; _plus.SetResourceReference(StyleProperty, "BaseButton"); _plus.Height = RowH; _plus.RenderTransform = _plusMove;
             _plus.Click += (s, e) => Owner.OpenTab(Urls.NewTab, true);
+            _plus.PreviewMouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; Owner.OpenCopied(); } }; _plus.PreviewMouseRightButtonUp += (s, e) => { e.Handled = true; Owner.ClosedMenu(_plus); };
             WindowChrome.SetIsHitTestVisibleInChrome(_plus, true); Children.Add(_plus);
             SizeChanged += (s, e) => { if (e.WidthChanged) { Layout(false); foreach (var i in Items) i.Look(); } };
         }

@@ -47,14 +47,14 @@ namespace Lumen
             All.Add(this); _recent.Insert(0, this);
             SourceInitialized += (s, e) => { Handle = new WindowInteropHelper(this).Handle; Native.Dwm(Handle, 33, 2); PaintFrame(); };
             Activated += (s, e) => { _recent.Remove(this); _recent.Insert(0, this); Profiles.Touch(); };
-            Deactivated += (s, e) => { SuggestPopup.IsOpen = false; if (!Ask.Open) Panel.IsOpen = false; };
-            LocationChanged += (s, e) => SuggestPopup.IsOpen = Panel.IsOpen = false;
+            Deactivated += (s, e) => { SuggestPopup.IsOpen = false; if (!Ask.Open) Panel.IsOpen = false; PeekOut(); };
+            LocationChanged += (s, e) => SuggestPopup.IsOpen = Panel.IsOpen = ToastPopup.IsOpen = PeekPopup.IsOpen = false;
             StateChanged += (s, e) => { Fit(); Memory(Current, WindowState == WindowState.Minimized); SessionChanged(); };
-            SizeChanged += (s, e) => { SuggestPopup.IsOpen = Panel.IsOpen = false; Thin(); };
+            SizeChanged += (s, e) => { SuggestPopup.IsOpen = Panel.IsOpen = ToastPopup.IsOpen = PeekPopup.IsOpen = false; Thin(); };
             PreviewKeyDown += Keys_Down; KeyDown += Keys_Down;
             Closing += OnClosing;
             Store.BookmarksChanged += SyncBar; Downloads.Changed += DownloadsChanged; Updater.Changed += UpdaterChanged;
-            InitAddress(); Place(); DownloadsChanged(); UpdaterChanged(); StartScale();
+            InitAddress(); InitTabs(); Place(); DownloadsChanged(); UpdaterChanged(); StartScale();
             Profiles.Changed += ProfileChanged; ShowProfile();
         }
 
@@ -226,8 +226,8 @@ namespace Lumen
             if (t == null || !Tabs.Contains(t)) return;
             var old = Current;
             if (old == t) return;
-            CloseFind(); HideNotice();
-            Current = t;
+            CloseFind(); HideNotice(); PeekOut();
+            Current = t; t.SyncZoom(true);
             if (old != null) { old.LastUsed = DateTime.Now; Memory(old, true); }
             t.LastUsed = DateTime.Now; Memory(t, false);
             t.Wake();
@@ -288,11 +288,11 @@ namespace Lumen
             Views.Children.Remove(v);
         }
 
-        public void CloseTab(Tab t, bool remember = true)
+        public void CloseTab(Tab t, bool remember = true, int batch = 0)
         {
             int i = Tabs.IndexOf(t);
             if (i < 0) return;
-            if (remember && t.Url != Urls.NewTab) { ClosedTabs.Add(new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.Pinned }); if (ClosedTabs.Count > 50) ClosedTabs.RemoveAt(0); }
+            if (remember && t.Url != Urls.NewTab) { ClosedTabs.Add(new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.Pinned, Name = t.Name, Group = t.Group?.Name, Color = t.Group?.Color ?? 0, At = i, Batch = batch }); if (ClosedTabs.Count > 100) ClosedTabs.RemoveAt(0); }
             if (Tabs.Count == 1) { Close(); return; }
             Take(t, i);
             t.Close();
@@ -308,14 +308,6 @@ namespace Lumen
                 if (Tabs.Count > 0) Select(t.Opener != null && Tabs.Contains(t.Opener) ? t.Opener : Tabs[Math.Min(i, Tabs.Count - 1)]);
             }
             Shelf.Sync();
-        }
-
-        public void ReopenTab()
-        {
-            if (ClosedTabs.Count == 0) return;
-            var s = ClosedTabs[ClosedTabs.Count - 1]; ClosedTabs.RemoveAt(ClosedTabs.Count - 1);
-            var t = OpenTab(s.Url, true); t.Title = s.Title;
-            if (s.Pinned) Pin(t, true);
         }
 
         public void Pin(Tab t, bool on)
@@ -347,17 +339,19 @@ namespace Lumen
 
         public TabGroup NewGroup(Tab t, string name)
         {
-            var g = new TabGroup { Name = name }; Groups.Add(g); t.Pinned = false; t.Group = g; GroupsChanged(); return g;
+            var g = new TabGroup { Name = name, Color = Enumerable.Range(0, TabGroup.Paints.Length).OrderBy(c => Groups.Count(x => x.Color == c)).First() }; Groups.Add(g); t.Pinned = false; t.Group = g; GroupsChanged(); return g;
         }
         void AskGroup(Tab t) { var r = Ask.Fields(this, "Нова група", "Створити", ("Назва, наприклад «Навчання»", "")); if (r != null) NewGroup(t, r[0] == "" ? "Нова група" : r[0]); }
         public void GroupMenu(TabGroup g, UIElement at) => ShowMenu(at, new object[]
         {
+            Dots(g),
             Item("Перейменувати", "\uE70F", () => { var r = Ask.Fields(this, "Назва групи", "Зберегти", ("Назва", g.Name)); if (r != null && r[0] != "") { g.Name = r[0]; GroupsChanged(); } }),
             Item(g.Collapsed ? "Розгорнути" : "Згорнути", g.Collapsed ? "\uE70D" : "\uE76C", () => { g.Collapsed = !g.Collapsed; GroupsChanged(); }),
             Item("Приспати вкладки групи", "\uE708", async () => { foreach (var t in Tabs.Where(t => t.Group == g && !t.Selected).ToList()) await t.Sleep(true); }),
+            Item("Зберегти групу в закладки", "\uE734", () => { int n = Keep(Tabs.Where(t => t.Group == g).ToList(), g.Name.Replace('/', '\u2044')); Toast(n > 0 ? "Закладки збережено в папку «" + Short(g.Name) + "»" : "Ці сторінки вже є в закладках"); }),
             new Separator(),
             Item("Розформувати групу", "\uE8E6", () => { foreach (var t in Tabs.Where(t => t.Group == g)) t.Group = null; GroupsChanged(); }),
-            Item("Закрити всі вкладки групи", "\uE711", () => { foreach (var t in Tabs.Where(t => t.Group == g).ToList()) CloseTab(t); }),
+            Item("Закрити всі вкладки групи", "\uE711", () => { CloseMany(Tabs.Where(t => t.Group == g).ToList(), null); }),
         });
 
         /// Передати вкладку іншому вікну разом зі сторінкою, яка вже працює
@@ -379,6 +373,7 @@ namespace Lumen
         }
         bool _merged;
 #if SELFTEST
+        public ContextMenu LastMenu => _menu; public List<string> SuggestTitles => _bar.List.Items.OfType<OmniItem>().Select(i => i.Title).ToList();
         public void MoveBack(Tab t) => t.Window.SendTab(t, this, null, null);
 #endif
 
@@ -395,15 +390,15 @@ namespace Lumen
         {
             var t = Current;
             if (t == null) return;
-            Title = t.Title + (Private ? " (приватне)" : Profiles.Now != Profiles.Main ? " (" + Profiles.Shown(Profiles.Me) + ")" : "") + " – Lumen";
+            Title = t.Shown + (Private ? " (приватне)" : Profiles.Now != Profiles.Main ? " (" + Profiles.Shown(Profiles.Me) + ")" : "") + " – Lumen";
             BackBtn.IsEnabled = t.CanBack; FwdBtn.IsEnabled = t.CanForward; ReloadBtn.IsEnabled = !t.Internal;
             ReloadBtn.Content = t.Loading ? "\uE711" : "\uE72C"; ReloadBtn.ToolTip = t.Loading ? "Зупинити (Esc)" : "Оновити (F5)";
             bool http = t.Url.StartsWith("http://"), local = Urls.Host(t.Url) == "localhost";
             ShowAddress(t, http && !local);
             LockIcon.Text = t.Internal ? "\uE721" : http ? "\uE7BA" : t.Url.StartsWith("https://") ? "\uE72E" : "\uE7C3";
             LockIcon.SetResourceReference(TextBlock.ForegroundProperty, http ? "Danger" : "Muted");
-            LockIcon.ToolTip = http ? "З'єднання без захисту: не вводьте тут паролі й картки" : t.Url.StartsWith("https://") ? "Захищене з'єднання" : null;
-            bool web = Urls.IsWeb(t.Url);
+            SiteBtn.ToolTip = t.Internal ? "Знайти або відкрити" : http ? "З'єднання без захисту: не вводьте тут паролі й картки" : "Про сайт: захист, дозволи, звук, дані";
+            bool web = Urls.IsWeb(t.Url); PageBtn.Visibility = t.Internal ? Visibility.Collapsed : Visibility.Visible; SyncLine(t); SyncAsk(t); ReadBar.Visibility = t.Reading ? Visibility.Visible : Visibility.Collapsed;
             StarBtn.Visibility = ShieldBtn.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
             bool star = Store.Bookmarks.Any(b => b.Url == t.Url);
             StarBtn.Content = star ? "\uE735" : "\uE734"; StarBtn.SetResourceReference(ForegroundProperty, star ? "Accent" : "Muted");
@@ -427,7 +422,7 @@ namespace Lumen
             var v = Current?.View;
             if (v == null || Current.Internal) return;
             v.ZoomFactor = dir == 0 ? 1 : dir > 0 ? Steps.FirstOrDefault(x => x > v.ZoomFactor + .01) is double u && u > 0 ? u : 5 : Steps.LastOrDefault(x => x < v.ZoomFactor - .01) is double d && d > 0 ? d : .25;
-            SyncZoom(Current);
+            Current.KeepZoom(); SyncZoom(Current);
         }
 
         public void ToggleBookmark()
@@ -449,6 +444,7 @@ namespace Lumen
             _bar.Children.Remove(_bar.List); _bar.List.Margin = new Thickness(0); SuggestHost.Child = _bar.List;
             var i = _bar.Input; i.SetResourceReference(StyleProperty, "Bare"); i.Height = 34; i.FontSize = 14; i.FontWeight = FontWeights.Normal; i.Opacity = 0; AddressSlot.Children.Add(_bar);
             _bar.Source = q => q.Trim() == "" ? new List<OmniItem>() : OmniBox.Find(this, q);
+            _bar.More = q => Seek.Hints(q, Private); _bar.Input.ContextMenu = AddressMenu();
             _bar.Typed += () => { SuggestPopup.IsOpen = _bar.List.Items.Count > 0; Current?.Prewarm(); };
             _bar.Cancelled += () => { if (SuggestPopup.IsOpen) { SuggestPopup.IsOpen = false; Refill(); } else Leave(); };
             _bar.Picked += (x, alt) =>
@@ -477,7 +473,7 @@ namespace Lumen
         {
             AddressView.Inlines.Clear();
             void Run(string x, string color) { var r = new System.Windows.Documents.Run(x); r.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, color); AddressView.Inlines.Add(r); }
-            if (t.Internal) { Run("Введіть адресу або шукайте в Google", "Muted"); return; }
+            if (t.Internal) { Run("Введіть адресу або шукайте в " + Seek.Now.Name, "Muted"); return; }
             if (unsafeSite) Run("Незахищено   ", "Danger");
             var full = Urls.Pretty(t.Url); int cut = full.IndexOfAny(new[] { '/', '?', '#' }, full.StartsWith("http://") ? 7 : 0);
             if (!Urls.IsWeb(t.Url) || cut < 0) { Run(full, "Text"); return; }
@@ -510,6 +506,7 @@ namespace Lumen
                 A("\uE78B", "Нове вікно", "Ctrl+N", () => NewWindow(false)),
                 A("\uE9D9", "Навантаження: пам'ять і процесор", "Shift+Esc", () => OpenPage(Urls.Load)),
                 A("\uE713", "Налаштування", "", () => OpenPage(Urls.Settings)),
+                A("\uE8FD", "Знайти серед вкладок", "Ctrl+Shift+A", () => Palette.Toggle(this, true)), A("\uE8C8", "Закрити однакові вкладки", "", CloseTwins), A("\uE74F", "Вимкнути звук в інших вкладках", "", () => { foreach (var x in All.SelectMany(w => w.Tabs)) if (x != Current && !x.Quiet && !x.Internal) x.ToggleMute(); }),
                 A("\uE77B", "Профілі та акаунт Google", "", () => Profile_Click(null, null)),
                 A("\uE790", Theme.Dark ? "Світла тема" : "Темна тема", "", () => { Store.Settings.Theme = Theme.Dark ? "light" : "dark"; Store.SaveSettings(); App.ApplyTheme(); }),
                 A("\uE8AB", "Вкладки зліва", "", () => MoveTabs("left")), A("\uE8AB", "Вкладки справа", "", () => MoveTabs("right")), A("\uE8AB", "Вкладки зверху", "", () => MoveTabs("top")), A("\uE8AB", "Вкладки знизу", "", () => MoveTabs("bottom")),
@@ -518,7 +515,10 @@ namespace Lumen
             l.Add(A("\uEA18", Store.Settings.AdBlock ? "Вимкнути блокування реклами всюди" : "Увімкнути блокування реклами", "", async () => { await Guard.Switch(!Store.Settings.AdBlock); foreach (var w in All) w.SyncBar(); Current?.Reload(); }));
             if (!Flat) l.Add(A("\uE76B", Store.Settings.Compact ? "Розгорнути полицю" : "Згорнути полицю", "Ctrl+B", ToggleFold));
             if (ClosedTabs.Count > 0) l.Add(A("\uE7A7", "Повернути закриту вкладку", "Ctrl+Shift+T", ReopenTab));
-            if (page) { l.Add(A("\uE721", "Знайти на сторінці", "Ctrl+F", OpenFind)); l.Add(A("\uE749", "Друк сторінки", "Ctrl+P", () => Current.Core?.ShowPrintUI())); l.Add(A("\uE718", Current.Pinned ? "Відкріпити вкладку" : "Закріпити вкладку", "", () => Pin(Current, !Current.Pinned))); l.Add(A("\uE8F4", "Нова група з цією вкладкою", "", () => AskGroup(Current))); }
+            if (page) { l.Add(A("\uE721", "Знайти на сторінці", "Ctrl+F", OpenFind)); l.Add(A("\uE749", "Друк сторінки", "Ctrl+P", () => Current.Core?.ShowPrintUI()));
+                l.Add(A("\uE736", "Режим читання", "F9", () => _ = Reader())); l.Add(A("\uE8A7", "Відео поверх інших вікон", "", () => _ = Pip())); l.Add(A("\uE722", "Знімок видимої частини сторінки", "Ctrl+Shift+S", () => _ = Capture(false))); l.Add(A("\uE9A6", "Знімок усієї сторінки", "", () => _ = Capture(true))); l.Add(A("\uEA90", "Зберегти як PDF", "", () => _ = SavePdf()));
+                l.Add(A("\uE71B", "Копіювати посилання без стеження", "Ctrl+Shift+C", CopyClean)); if (web) { l.Add(A("\uF2B7", "Перекласти сторінку українською", "", Translate)); l.Add(A("\uED14", "QR-код сторінки для телефону", "", ShowQr)); l.Add(A("\uE72E", "Про сайт: захист, дозволи, дані", "", () => Site_Click(null, null))); }
+                l.Add(A("\uE718", Current.Pinned ? "Відкріпити вкладку" : "Закріпити вкладку", "", () => Pin(Current, !Current.Pinned))); l.Add(A("\uE8F4", "Нова група з цією вкладкою", "", () => AskGroup(Current))); }
             if (web) l.Add(A("\uE735", Store.Bookmarks.Any(b => b.Url == Current.Url) ? "Прибрати із закладок" : "Додати в закладки", "Ctrl+D", ToggleBookmark));
             return l;
         }
@@ -594,7 +594,7 @@ namespace Lumen
                 else Current?.Reload();
             });
         }
-        public void ViewFocused() { SuggestPopup.IsOpen = false; Panel.IsOpen = false; if (_menu != null) _menu.IsOpen = false; }
+        public void ViewFocused() { PeekOut(); SuggestPopup.IsOpen = false; Panel.IsOpen = false; if (_menu != null) _menu.IsOpen = false; }
 
         // ---------- меню ----------
 
@@ -614,33 +614,68 @@ namespace Lumen
 
         public void TabMenu(Tab t, UIElement at)
         {
-            var host = Urls.Host(t.Url);
+            if (t.Marked && Chosen.Count > 1) { ManyMenu(at); return; }
+            Unmark(); var host = Urls.Host(t.Url); var st = Store.Settings;
+            List<object> GroupItems()
+            {
+                var g = new List<object> { Item("Нова група", "\uE710", () => AskGroup(t)) };
+                foreach (var x in Groups.Where(x => x != t.Group).Take(10)) g.Add(Item(Short(x.Name), "\uE8F4", () => { if (t.Pinned) Pin(t, false); MoveTo(t, (Tab)null, x); SessionChanged(); }));
+                if (t.Group != null) g.Add(Item("Прибрати з групи", "\uE8E6", () => { MoveTo(t, (Tab)null, null); SessionChanged(); }));
+                return g;
+            }
+            List<object> MoveItems()
+            {
+                var m = new List<object> { Item("В окреме вікно", "\uE8A7", () => Detach(t), null, Tabs.Count > 1) };
+                foreach (var w in All.Where(w => w != this && w.Private == Private).Take(5)) m.Add(Item("До вікна «" + Short(w.Current?.Shown ?? "Lumen") + "»", "\uE8AB", () => { SendTab(t, w, null, null); w.Activate(); }));
+                if (!Private && Urls.IsWeb(t.Url)) foreach (var p in Profiles.All.Where(p => p.Id != Profiles.Now).Take(6)) m.Add(Item("Відкрити у профілі «" + Short(Profiles.Shown(p)) + "»", "\uE77B", () => Profiles.Open(p.Id, t.Url)));
+                return m;
+            }
             var l = new List<object>
             {
                 Item("Нова вкладка поруч", "\uE710", () => OpenTab(Urls.NewTab, true, t)),
                 Item("Дублювати", "\uE8C8", () => OpenTab(t.Url, true, t)),
                 Item(t.Pinned ? "Відкріпити" : "Закріпити", t.Pinned ? "\uE77A" : "\uE718", () => Pin(t, !t.Pinned)),
-                Item(t.Muted ? "Увімкнути звук" : "Вимкнути звук", t.Muted ? "\uE767" : "\uE74F", t.ToggleMute, null, !t.Internal),
+                Item("Назвати вкладку", "\uE70F", () => { var r = Ask.Fields(this, "Назва вкладки", "Зберегти", ("Порожньо: назва сайту", t.Shown)); if (r != null) Rename(t, r[0]); }),
+                Item(t.Quiet ? "Увімкнути звук" : "Вимкнути звук", t.Quiet ? "\uE767" : "\uE74F", t.ToggleMute, null, !t.Internal),
                 new Separator(),
-                Item("Нова група з цієї вкладки", "\uE8F4", () => AskGroup(t)),
-                Item("Відкрити в окремому вікні", "\uE8A7", () => Detach(t), null, Tabs.Count > 1),
+                More(Item("До групи", "\uE8F4", () => ShowMenu(at, GroupItems()))),
+                More(Item("Перенести", "\uE8A7", () => ShowMenu(at, MoveItems()))),
             };
-            foreach (var g in Groups.Where(g => g != t.Group).Take(6)) l.Add(Item("До групи «" + Short(g.Name) + "»", "\uE8F4", () => { if (t.Pinned) Pin(t, false); MoveTo(t, (Tab)null, g); SessionChanged(); }));
-            if (t.Group != null) l.Add(Item("Прибрати з групи", "\uE8E6", () => { MoveTo(t, (Tab)null, null); SessionChanged(); }));
-            foreach (var w in All.Where(w => w != this && w.Private == Private).Take(4))
-                l.Add(Item("Перенести до вікна «" + Short(w.Current?.Title ?? "Lumen") + "»", "\uE8AB", () => { SendTab(t, w, null, null); w.Activate(); }));
-            l.Add(new Separator());
-            if (host != "")
+            if (host != "") l.Add(More(Item("Для " + Short(host), "\uE774", () =>
             {
-                bool never = Store.Settings.NoSleep.Contains(host);
-                l.Add(Item("Приспати зараз", "\uE708", () => _ = t.Sleep(true), null, !t.Selected && t.View != null));
-                l.Add(Item(never ? "Дозволити сайту засинати" : "Не присипляти " + Short(host), "\uE7BA", () => { if (!Store.Settings.NoSleep.Remove(host)) Store.Settings.NoSleep.Add(host); Store.SaveSettings(); }));
-                l.Add(new Separator());
-            }
-            l.Add(Item("Закрити інші вкладки", "\uE8BB", () => { foreach (var x in Tabs.Where(x => x != t && !x.Pinned).ToList()) CloseTab(x); }, null, Tabs.Any(x => x != t && !x.Pinned)));
-            l.Add(Item("Повернути закриту", "\uE7A7", ReopenTab, "Ctrl+Shift+T", ClosedTabs.Count > 0));
+                bool never = st.NoSleep.Contains(host), quiet = st.QuietSites.Contains(host);
+                ShowMenu(at, new object[]
+                {
+                    Item("Приспати зараз", "\uE708", () => _ = t.Sleep(true), null, !t.Selected && t.View != null),
+                    Item(never ? "Дозволити засинати" : "Ніколи не присипляти", "\uE7BA", () => Flip(st.NoSleep, host, !never)),
+                    Item(quiet ? "Сайт може вмикати звук" : "Завжди без звуку", quiet ? "\uE767" : "\uE74F", () => { Flip(st.QuietSites, host, !quiet); foreach (var x in All.SelectMany(w => w.Tabs)) x.SyncSound(); }),
+                    More(Item(t.Every > 0 ? "Оновлюється кожні " + t.Every + " хв" : "Оновлювати самостійно", "\uE895", () => EveryMenu(t, at))),
+                });
+            })));
+            l.Add(new Separator());
+            l.Add(More(Item("Інші вкладки", "\uE8FD", () => ShowMenu(at, new object[]
+            {
+                Item("Закрити інші", "\uE8BB", () => CloseMany(Tabs.Where(x => x != t && !x.Pinned).ToList(), "Інших вкладок немає")),
+                Item(Flat ? "Закрити праворуч" : "Закрити нижче", "\uE8BB", () => CloseMany(Below(t), Flat ? "Праворуч вкладок немає" : "Нижче вкладок немає")),
+                Item("Закрити однакові", "\uE8C8", CloseTwins),
+                Item("Вимкнути звук в інших", "\uE74F", () => { foreach (var x in All.SelectMany(w => w.Tabs)) if (x != t && !x.Quiet && !x.Internal) x.ToggleMute(); }),
+                Item("Приспати інші", "\uE708", SleepOthers),
+            }))));
+            l.Add(More(Item("Недавно закриті", "\uE7A7", () => ClosedMenu(at), null, ClosedTabs.Count > 0)));
             l.Add(Item("Закрити", "\uE711", () => CloseTab(t), "Ctrl+W"));
             ShowMenu(at, l);
+        }
+        public void Rename(Tab t, string name) { t.Name = name == "" || name == t.Title ? null : name; Shelf.Sync(); Shelf.Of(t)?.Renew(); SyncBar(); SessionChanged(); }
+
+        ContextMenu AddressMenu()
+        {
+            var m = new ContextMenu(); var i = _bar.Input;
+            void Add(string text, string glyph, string keys, Action act) { var x = new MenuItem { Header = text, Tag = glyph, InputGestureText = keys ?? "" }; x.Click += (s, e) => act(); m.Items.Add(x); }
+            Add("Вирізати", "\uE8C6", "Ctrl+X", () => i.Cut()); Add("Копіювати", "\uE8C8", "Ctrl+C", () => i.Copy()); Add("Вставити", "\uE77F", "Ctrl+V", () => i.Paste());
+            Add("Вставити й перейти", "\uE72A", null, () => { string x = ""; try { x = Clipboard.GetText().Trim(); } catch (Exception) { } if (x != "") { SuggestPopup.IsOpen = false; Current?.Navigate(Urls.Parse(System.Text.RegularExpressions.Regex.Replace(x, @"\s+", " "))); Leave(); } });
+            m.Items.Add(new Separator()); Add("Копіювати без стеження", "\uE71B", "Ctrl+Shift+C", CopyClean); Add("Виділити все", "\uE8B3", "Ctrl+A", () => i.SelectAll());
+            m.Opened += (s, e) => { m.Resources.MergedDictionaries.Clear(); m.Resources.MergedDictionaries.Add(Resources.MergedDictionaries[0]); bool page = Current != null && !Current.Internal; ((MenuItem)m.Items[0]).IsEnabled = ((MenuItem)m.Items[1]).IsEnabled = i.SelectionLength > 0; ((MenuItem)m.Items[5]).IsEnabled = page; };
+            return m;
         }
         static string Short(string s) => s.Length > 26 ? s.Substring(0, 25) + "…" : s;
 
@@ -657,10 +692,10 @@ namespace Lumen
                 new Separator(),
                 Item("Закладки", "\uE734", () => OpenPage(Urls.Bookmarks), "Ctrl+Shift+O"),
                 Item("Історія", "\uE81C", () => OpenPage(Urls.History), "Ctrl+H"),
+                More(Item("Недавно закриті", "\uE7A7", () => ClosedMenu(MenuBtn), null, ClosedTabs.Count > 0)),
                 Item("Завантаження", "\uE896", () => OpenPage(Urls.Downloads), "Ctrl+J"),
                 new Separator(),
-                Item("Знайти на сторінці", "\uE721", OpenFind, "Ctrl+F", !Current.Internal),
-                Item("Друк", "\uE749", () => Current.Core?.ShowPrintUI(), "Ctrl+P", !Current.Internal),
+                More(Item("Дії зі сторінкою", "\uE712", () => PageMenu(PageBtn), null, !Current.Internal)),
                 Item("На весь екран", "\uE740", () => SetFullScreen(!_full, false), "F11"),
                 new Separator(),
                 Item("Приспати всі інші вкладки", "\uE708", SleepOthers, null, All.Any(w => w.Tabs.Any(t => !t.Selected && t.View != null))),
@@ -687,7 +722,7 @@ namespace Lumen
         {
             PanelBody.Child = body; PanelBody.Width = width;
             Panel.PlacementTarget = target;
-            bool side = Side.IsAncestorOf(target); Panel.Placement = side && target != MenuBtn ? PlacementMode.Top : PlacementMode.Bottom; Panel.HorizontalOffset = target == ProfileBtn && Mode != "right" ? -14 : target == MenuBtn || side && Mode == "left" ? -30 : -width + 40; Panel.IsOpen = true;
+            bool side = Side.IsAncestorOf(target); Panel.Placement = side && target != MenuBtn ? PlacementMode.Top : PlacementMode.Bottom; Panel.HorizontalOffset = target == SiteBtn ? -18 : target == ProfileBtn && Mode != "right" ? -14 : target == MenuBtn || side && Mode == "left" ? -30 : -width + 40; Panel.IsOpen = true;
             PanelBody.Focus(); Keyboard.Focus(PanelBody);
         }
         void Toggle(UIElement target, Func<UIElement> make, double width = 380) { if (Panel.IsOpen && Panel.PlacementTarget == target) Panel.IsOpen = false; else ShowPanel(target, make(), width); }
@@ -802,14 +837,17 @@ namespace Lumen
             if (!c)
             {
                 if (k == Key.F5) return () => Current?.Reload(sh);
+                if (k == Key.F9) return () => _ = Reader();
                 if (k == Key.F11) return () => SetFullScreen(!_full, false);
                 if (k == Key.F6) return FocusAddress;
                 if (k == Key.Escape && sh) return () => OpenPage(Urls.Load);
                 if (k == Key.F3) return () => { if (FindBar.Visibility == Visibility.Visible) FindStep(!sh); else OpenFind(); };
                 if (k == Key.Escape && Panel.IsOpen) return () => Panel.IsOpen = false;
+                if (k == Key.Escape && Tabs.Any(t => t.Marked)) return Unmark;
                 if (k == Key.Escape && FindBar.Visibility == Visibility.Visible) return CloseFind;
                 return null;
             }
+            bool inPage = Current?.View?.IsKeyboardFocusWithin == true;      // Ctrl+S і Ctrl+P на сторінці: спершу сам сайт, потім рушій
             switch (k)
             {
                 case Key.T: return sh ? ReopenTab : new Action(() => OpenTab(Urls.NewTab, true));
@@ -819,13 +857,17 @@ namespace Lumen
                 case Key.R: return () => Current?.Reload(sh);
                 case Key.F5: return () => Current?.Reload(true);
                 case Key.D: return ToggleBookmark;
+                case Key.S: return sh ? new Action(() => _ = Capture(false)) : inPage ? null : SavePage;
+                case Key.C: return sh ? new Action(CopyClean) : null;
+                case Key.A: return sh ? new Action(() => { if (_full) SetFullScreen(false, false); Palette.Toggle(this, true); }) : null;
+                case Key.P: return inPage ? null : () => Current?.Core?.ShowPrintUI();
                 case Key.H: return () => OpenPage(Urls.History);
                 case Key.J: return () => OpenPage(Urls.Downloads);
                 case Key.O: return sh ? new Action(() => OpenPage(Urls.Bookmarks)) : null;
                 case Key.N: return () => NewWindow(sh);
                 case Key.B: return sh ? new Action(() => OpenPage(Urls.Bookmarks)) : ToggleFold;
                 case Key.Space: case Key.K: return OpenPalette;
-                case Key.Tab: return () => Step(sh ? -1 : 1);
+                case Key.Tab: return () => { if (Store.Settings.Recent) StepRecent(sh ? -1 : 1); else Step(sh ? -1 : 1); };
                 case Key.PageDown: return () => Step(1);
                 case Key.PageUp: return () => Step(-1);
                 case Key.OemPlus: case Key.Add: return () => Zoom(1);
@@ -850,7 +892,7 @@ namespace Lumen
             {
                 var b = w.WindowState == WindowState.Normal && !w._full ? new Rect(w.Left, w.Top, w.ActualWidth, w.ActualHeight) : w.RestoreBounds;
                 if (b.IsEmpty || double.IsNaN(b.X)) b = new Rect(80, 60, 1240, 800);
-                return new SavedWindow { Tabs = w.Tabs.Select(t => new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.Pinned, Group = t.Group?.Name }).ToList(), Groups = w.Groups.Select(g => g.Name).ToList(), Shut = w.Groups.Where(g => g.Collapsed).Select(g => g.Name).ToList(), Active = Math.Max(0, w.Tabs.IndexOf(w.Current)), X = b.X, Y = b.Y, W = b.Width, H = b.Height, Max = w._full ? w._beforeMax : w.WindowState == WindowState.Maximized };
+                return new SavedWindow { Tabs = w.Tabs.Select(t => new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.Pinned, Group = t.Group?.Name, Name = t.Name, Every = t.Every }).ToList(), Groups = w.Groups.Select(g => g.Name).ToList(), Colors = w.Groups.Select(g => g.Color).ToList(), Shut = w.Groups.Where(g => g.Collapsed).Select(g => g.Name).ToList(), Active = Math.Max(0, w.Tabs.IndexOf(w.Current)), X = b.X, Y = b.Y, W = b.Width, H = b.Height, Max = w._full ? w._beforeMax : w.WindowState == WindowState.Maximized };
             }).ToList();
         }
 
@@ -862,7 +904,7 @@ namespace Lumen
                 double vx = SystemParameters.VirtualScreenLeft, vy = SystemParameters.VirtualScreenTop, vw = SystemParameters.VirtualScreenWidth, vh = SystemParameters.VirtualScreenHeight;
                 if (s.W >= MinWidth && s.H >= MinHeight && s.X + 100 < vx + vw && s.X + s.W > vx + 100 && s.Y + 60 < vy + vh && s.Y >= vy - 20)
                 { WindowStartupLocation = WindowStartupLocation.Manual; Left = s.X; Top = s.Y; Width = s.W; Height = s.H; }
-                foreach (var g in (s.Groups ?? new List<string>()).Distinct()) Groups.Add(new TabGroup { Name = g, Collapsed = s.Shut?.Contains(g) == true });
+                for (int i = 0; i < (s.Groups?.Count ?? 0); i++) if (Groups.All(g => g.Name != s.Groups[i])) Groups.Add(new TabGroup { Name = s.Groups[i], Collapsed = s.Shut?.Contains(s.Groups[i]) == true, Color = s.Colors?.Count > i ? s.Colors[i] : i });
                 foreach (var x in s.Tabs) { var t = new Tab(false) { Window = this }; t.Restore(x); t.Group = Groups.FirstOrDefault(g => g.Name == x.Group); Tabs.Add(t); Hook(t); }
                 var chosen = Tabs[Math.Max(0, Math.Min(s.Active, Tabs.Count - 1))]; Arrange(); Shelf.Sync(); Show();
                 if (s.Max) WindowState = WindowState.Maximized;
@@ -876,7 +918,7 @@ namespace Lumen
             bool last = All.Count == 1;
             if (last && !App.Quitting && !_merged && Downloads.Any && !Ask.Show(this, "Завантаження ще триває", "Якщо закрити браузер, файл не довантажиться.", "Закрити", "Зачекати")) { e.Cancel = true; return; }
             if (!App.Quitting && !Private && All.Count(w => !w.Private) == 1 && !_merged) { CaptureSession(); Store.SaveSession(); }
-            else if (!Private && !App.Quitting && !_merged) foreach (var t in Tabs.Where(t => t.Url != Urls.NewTab)) _closed.Add(new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.Pinned });
+            else if (!Private && !App.Quitting && !_merged) { int b = ++_batch; foreach (var t in Tabs.Where(t => t.Url != Urls.NewTab)) _closed.Add(new SavedTab { Url = t.Url, Title = t.Title, Name = t.Name, Group = t.Group?.Name, Color = t.Group?.Color ?? 0, At = 999, Batch = b }); }
             All.Remove(this); _recent.Remove(this);
             Store.BookmarksChanged -= SyncBar; Downloads.Changed -= DownloadsChanged; Updater.Changed -= UpdaterChanged; Profiles.Changed -= ProfileChanged;
             StopFind();

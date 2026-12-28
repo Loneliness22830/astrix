@@ -12,8 +12,10 @@ function Run($stage, $limit) {
   if (-not $p.WaitForExit($limit * 1000)) { "FAIL завис на етапі $stage" | Out-File "$out\hang$stage.txt" -Encoding utf8; Stop-Process $p -Force }
   if (Test-Path "$out\selftest.txt") { Move-Item "$out\selftest.txt" "$out\test$stage.txt" -Force }
 }
-Run 1 620
-Run 2 60
+$only = "$env:LUMEN_MSG" -match '\[(new\d*)\]'
+if (-not $only) { Run 1 620; Run 2 60 }
+$env:LUMEN_SEG = "$PWD\tools\test\seg.mp4"; $env:LUMEN_DATA = "$env:TEMP\lumen-new"; Run new 420; Copy-Item "$env:LUMEN_DATA\errors.log" "$out\errors-new.txt" -ErrorAction SilentlyContinue
+if ($only) { exit 0 }
 $env:LUMEN_SEG = "$PWD\tools\test\seg.mp4"
 for ($i=0; $i -lt 2; $i++) {
   $env:LUMEN_DATA = "$env:TEMP\lumen-film$i"; if ($i -eq 0) { $env:LUMEN_ARGS = '--process-per-site' } else { Remove-Item Env:LUMEN_ARGS }

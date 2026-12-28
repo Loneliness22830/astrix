@@ -92,13 +92,13 @@ namespace Lumen
         {
             var id = Guid.NewGuid().ToString("N").Substring(0, 8); var dir = DirOf(id); Directory.CreateDirectory(dir);
             // Вигляд беремо з теперішнього профілю, а дані починаються з чистого аркуша
-            var o = Store.Settings; var s = new Settings { Theme = o.Theme, Tabs = o.Tabs, Compact = o.Compact, Side = o.Side, SleepMinutes = o.SleepMinutes, AdBlock = o.AdBlock, AutoUpdate = o.AutoUpdate, Version = App.Version };
+            var o = Store.Settings; var s = new Settings { Theme = o.Theme, Tabs = o.Tabs, Compact = o.Compact, Side = o.Side, SleepMinutes = o.SleepMinutes, Suggest = o.Suggest, Engine = o.Engine, Peek = o.Peek, Recent = o.Recent, NoNotify = o.NoNotify, AdBlock = o.AdBlock, AutoUpdate = o.AutoUpdate, Version = App.Version };
             using (var f = File.Create(IoPath.Combine(dir, "settings.json"))) new DataContractJsonSerializer(typeof(Settings)).WriteObject(f, s);
             Edit(b => b.List.Add(new ProfileInfo { Id = id, Name = name, Color = Enumerable.Range(0, Paints.Length).OrderBy(c => b.List.Count(p => p.Color == c)).First() }));
             return id;
         }
         public static void Rename(string id, string name) => Edit(b => { var p = b.List.FirstOrDefault(x => x.Id == id); if (p != null) p.Name = name; });
-        public static void Open(string id) { if (id != Now && Good(id)) Process.Start(new ProcessStartInfo(typeof(App).Assembly.Location, "--profile=" + id) { UseShellExecute = false }); }
+        public static void Open(string id, string url = null) { if (id != Now && Good(id)) Process.Start(new ProcessStartInfo(typeof(App).Assembly.Location, "--profile=" + id + (Urls.IsWeb(url) ? " \"" + new Uri(url).AbsoluteUri.Replace("\"", "%22") + "\"" : "")) { UseShellExecute = false }); }
 
         public static async Task<bool> Delete(string id)
         {

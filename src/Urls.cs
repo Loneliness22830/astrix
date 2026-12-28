@@ -16,7 +16,7 @@ namespace Lumen
 
         public static bool IsInternal(string u) => u != null && u.StartsWith("lumen://", StringComparison.OrdinalIgnoreCase);
         public static bool IsWeb(string u) => u != null && (u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
-        public static string Search(string q) => "https://www.google.com/search?q=" + Uri.EscapeDataString(q);
+        public static string Search(string q) => Seek.Now.Url + Uri.EscapeDataString(q);
 
         public static bool LooksLikeAddress(string t)
         {
@@ -68,7 +68,7 @@ namespace Lumen
             if (q == "") return list;
             bool addr = LooksLikeAddress(q);
             var first = addr ? new Suggestion { Glyph = "\uE774", Title = q, Sub = "Відкрити сайт", Url = Parse(q) }
-                             : new Suggestion { Glyph = "\uE721", Title = q, Sub = "Шукати в Google", Url = Search(q) };
+                             : new Suggestion { Glyph = "\uE721", Title = q, Sub = "Шукати в " + Seek.Now.Name, Url = Search(q) };
             var words = q.ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             var found = new Dictionary<string, (double score, Suggestion s)>();
             void Try(string url, string title, double basis, string glyph)

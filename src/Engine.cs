@@ -62,6 +62,13 @@ namespace Lumen
             return sum / 1048576;
         }
 
+        /// Коротка робота з даними профілю, коли жодної сторінки ще не відкрито
+        public static async Task WithCore(Func<CoreWebView2, Task> act)
+        {
+            var c = await (await Env()).CreateCoreWebView2ControllerAsync(new IntPtr(-3));
+            try { c.IsVisible = false; await act(c.CoreWebView2); } finally { c.Close(); }
+        }
+
         public static long Watching;      // скільки було, коли людина дивилась на сайт, а не на цю сторінку
 
         public static List<Tab> Owners(CoreWebView2ProcessExtendedInfo x, List<Tab> tabs)

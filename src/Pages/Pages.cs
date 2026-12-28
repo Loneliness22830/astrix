@@ -46,7 +46,7 @@ namespace Lumen
             SizeChanged += (s, e) => col.Margin = new Thickness(24, Math.Max(24, ActualHeight * .20), 24, 0);
             var card = new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(7) }; card.SetResourceReference(Border.BackgroundProperty, "Card");
             card.Child = _box; col.Children.Add(card); col.Children.Add(_tiles); Children.Add(col);
-            _box.Source = q => q.Trim() == "" ? new List<OmniItem>() : OmniBox.Find(w, q);
+            _box.More = q => Seek.Hints(q, w.Private); _box.Source = q => q.Trim() == "" ? new List<OmniItem>() : OmniBox.Find(w, q);
             _box.Typed += () => { bool empty = _box.Input.Text.Trim() == ""; _tiles.Visibility = empty ? Visibility.Visible : Visibility.Collapsed; if (!empty) _w.Current?.Prewarm(); };
             _box.Cancelled += Clear;
             _box.Picked += (i, alt) => { Clear(); if (i.Run != null) Dispatcher.BeginInvoke(i.Run); else if (alt) _w.OpenTab(i.Url, true); else { _w.Current?.Navigate(i.Url); _w.FocusTab(); } };
@@ -345,13 +345,23 @@ namespace Lumen
             if (IsDefault()) Row("Браузер за замовчуванням", "Посилання з інших програм відкриваються в Lumen.", Ui.Glyph("\uE73E", 18, "Accent"));
             else Row("Браузер за замовчуванням", "Відкриються налаштування Windows: виберіть Lumen і натисніть «Зробити стандартним».", Ui.Button("Зробити основним", "Primary", MakeDefault));
             Row("Відкривати вкладки з минулого разу", null, Sw(s.Restore, v => s.Restore = v));
+            Title("Пошук");
+            Row("Шукати в", null, Choice(Seek.Now.Id, v => { s.Engine = v; foreach (var w in MainWindow.All) w.Refresh(w.Current); }, Seek.Engines.Select(e => (e.Name, e.Id)).ToArray()));
+            Row("Підказки під час набору", "Набраний текст одразу надсилається в " + Seek.Now.Name + ", щоб отримати підказки. Адреси сайтів не надсилаються. У приватному вікні підказок немає.", Sw(s.Suggest, v => s.Suggest = v));
+            Title("Вкладки");
             Row("Де стоять вкладки", "Зміниться одразу, відкриті сторінки не перезавантажаться.", Choice(s.Tabs, v => { MainWindow.MoveTabs(v); Dispatcher.BeginInvoke(new Action(Refresh)); }, ("Зліва", "left"), ("Справа", "right"), ("Зверху", "top"), ("Знизу", "bottom")));
             if (s.Tabs != "top" && s.Tabs != "bottom") Row("Згорнута полиця", "Вкладки лишаються значками, сайту більше місця. Ctrl+B", Sw(s.Compact, v => { s.Compact = v; foreach (var w in MainWindow.All) w.Place(); }));
+            Row("Знімок сторінки при наведенні на вкладку", null, Sw(s.Peek, v => { s.Peek = v; foreach (var w in MainWindow.All) foreach (var i in w.Shelf.Items) i.Renew(); }));
+            Row("Ctrl+Tab за порядком користування", "Спершу попередня вкладка, на якій ви були, а не сусідня.", Sw(s.Recent, v => s.Recent = v));
+            Title("Вигляд");
+            Row("Затемнювати світлі сайти", s.DarkSkip.Count > 0 ? "Не затемнюються: " + string.Join(", ", s.DarkSkip) : "Рушій перефарбовує сайти, у яких немає темної теми. Для окремого сайту вимикається в меню сторінки.", Sw(s.DarkPages, v => { s.DarkPages = v; MainWindow.DarkAll(); }));
             Row("Тема", null, Choice(s.Theme, v => { s.Theme = v; App.ApplyTheme(); }, ("Темна", "dark"), ("Світла", "light"), ("Як у Windows", "auto")));
             Title("Пам'ять");
             Row("Присипляти вкладки", "Якщо вкладку не чіпали стільки хвилин, вона звільняє пам'ять. Закріплені вкладки, музика, завантаження й недописаний текст не засинають.", Choice(s.SleepMinutes, v => s.SleepMinutes = v, ("5", 5), ("10", 10), ("30", 30), ("Ніколи", 0)));
             Title("Захист");
             Row("Блокувати рекламу й трекери", s.AdAllow.Count > 0 ? "Вимкнено на сайтах: " + string.Join(", ", s.AdAllow) : "uBlock Origin Lite, працює на всіх сайтах. Для окремого сайту вимикається щитом в адресному рядку.", Sw(s.AdBlock, v => _ = Guard.Switch(v)));
+            Row("Не давати сайтам надсилати сповіщення", "Жоден сайт навіть не питатиме.", Sw(s.NoNotify, v => s.NoNotify = v));
+            var pb = Ui.Button("Показати", "Soft", () => { }); pb.Click += (a, e) => W.PermsPanel(pb); Row("Дозволи сайтів", "Кому ви дозволили камеру, мікрофон, місце чи сповіщення.", pb);
             Row("Очистити дані", "Історія, файли cookie й кеш. На сайтах доведеться увійти знову. Закладки й паролі залишаться.", Ui.Button("Очистити", "Soft", Clear));
             Title("Оновлення");
             Upd();
@@ -359,7 +369,7 @@ namespace Lumen
             if (Updater.Ready != null) b.Children.Add(Ui.Button("Що нового", "Primary", () => W.Update_Click(null, null))); else b.Children.Add(Ui.Button("Перевірити", "Soft", async () => { await Updater.Check(); if (IsVisible) Refresh(); }));
             Row("Lumen", null, b, _upd);
             Row("Перевіряти нові версії самостійно", null, Sw(s.AutoUpdate, v => s.AutoUpdate = v));
-            _l.Children.Add(Ui.Note("Рекламу блокує uBlock Origin Lite, вільна програма Raymond Hill (GPL 3), github.com/uBlockOrigin/uBOL-home. Шрифт Onest (OFL).", 10));
+            _l.Children.Add(Ui.Note("Рекламу блокує uBlock Origin Lite, вільна програма Raymond Hill (GPL 3), github.com/uBlockOrigin/uBOL-home. Режим читання: Mozilla Readability (Apache 2.0). Шрифт Onest (OFL).", 10));
             _l.Children.Add(Ui.Note("Закладки, історія та налаштування зберігаються лише на цьому комп'ютері. Паролі зашифровано й зберігає рушій WebView2.", 10));
         }
 

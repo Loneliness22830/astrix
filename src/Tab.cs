@@ -16,7 +16,7 @@ namespace Lumen
 {
     /// Одна вкладка. Рушій (View) з'являється лише коли відкрито справжній сайт,
     /// і зникає, коли вкладка засинає.
-    public class Tab
+    public partial class Tab
     {
         public MainWindow Window;
         public Tab Opener;
@@ -69,7 +69,7 @@ namespace Lumen
             Url = s.Url; Pinned = s.Pinned;
             Title = Internal ? PageTitle(Url) : string.IsNullOrEmpty(s.Title) ? Urls.Pretty(Url) : s.Title;
             Asleep = !Internal;
-            Icon = Icons.Get(Url);
+            Icon = Icons.Get(Url); Name = s.Name; if (s.Every > 0) SetEvery(s.Every);
         }
 
         public async void Navigate(string url)
@@ -125,7 +125,6 @@ namespace Lumen
             if (hard) _ = Core.CallDevToolsProtocolMethodAsync("Page.reload", "{\"ignoreCache\":true}"); else Core.Reload();
         }
         public void Stop() { Core?.Stop(); Loading = false; Raise(); }
-        public void ToggleMute() { Muted = !Muted; if (Core != null) Core.IsMuted = Muted; Raise(); }
 
         /// Готує рушій наперед, поки людина ще набирає адресу
         public void PrewarmIf(bool here) { if (here || Url == Urls.NewTab) Prewarm(); }
@@ -161,7 +160,7 @@ namespace Lumen
             view.DefaultBackgroundColor = System.Drawing.Color.FromArgb(c.R, c.G, c.B);
             View = view;
             view.GotFocus += (s, e) => Window?.ViewFocused();
-            view.ZoomFactorChanged += (s, e) => Window?.SyncZoom(this);
+            view.ZoomFactorChanged += (s, e) => { if (Native.Down(0x11) && !Loading && Selected) KeepZoom(); Window?.SyncZoom(this); };
             Window.AddView(this);
             if (Selected && !Internal) Window.Refresh(this);
             try
@@ -197,21 +196,23 @@ namespace Lumen
             st.AreHostObjectsAllowed = false;
             st.IsWebMessageEnabled = false;
             core.Profile.PreferredColorScheme = Theme.Dark || Private ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
-            core.IsMuted = Muted;
+            core.IsMuted = Quiet; _zoomHost = null; _dark = false; SyncDark();
+            core.PermissionRequested += (s, e) => Permit(e);
+            core.ContextMenuRequested += (s, e) => Window?.PageContext(this, env, e);
             if (Private || !Guard.Full) AdBlock.Attach(core, env, this);
 
-            core.NavigationStarting += (s, e) => { Loading = true; Blocked = 0; _shown = false; Native.GetAsyncKeyState(4); Raise(); };
+            core.NavigationStarting += (s, e) => { Loading = true; Reading = false; DropAsks(); _again?.Stop(); Blocked = 0; _shown = false; Native.GetAsyncKeyState(4); Raise(); };
             core.ContentLoading += (s, e) => { if (!_shown) { _shown = true; if (View != null) View.DefaultBackgroundColor = System.Drawing.Color.White; } };
             core.SourceChanged += (s, e) =>
             {
                 if (core.Source == "about:blank" && !_committed) return;
                 _committed = true;
                 if (Internal) return;
-                Url = core.Source; Raise(); Visited(); Window?.SessionChanged();
+                Url = core.Source; SyncZoom(); SyncDark(); if (core.IsMuted != Quiet) core.IsMuted = Quiet; Raise(); Visited(); Window?.SessionChanged();
             };
             core.NavigationCompleted += (s, e) =>
             {
-                Loading = false; _ok = e.IsSuccess;
+                Loading = false; _ok = e.IsSuccess; Loaded(e.IsSuccess, e.WebErrorStatus);
                 Raise(); Visited(); SnapSoon();
                 if (!Private && e.IsSuccess) _ = Profiles.Notice(core);
                 if (_scroll > 0 && e.IsSuccess)
@@ -308,7 +309,7 @@ namespace Lumen
         {
             var core = Core; var view = View;
             if (core == null || Internal || Selected || ActiveDownloads > 0) return false;
-            if (!force && (Loading || Audio)) return false;
+            if (!force && (Loading || Audio || Every > 0 || Asks.Count > 0)) return false;
             try
             {
                 if (core.IsSuspended) core.Resume();
@@ -337,13 +338,13 @@ namespace Lumen
         public async Task Freeze()
         {
             var c = Core;
-            if (c == null || Selected || Loading || Audio || ActiveDownloads > 0) return;
+            if (c == null || Selected || Loading || Audio || Every > 0 || ActiveDownloads > 0) return;
             try { if (!c.IsSuspended) await c.TrySuspendAsync(); } catch (Exception) { }
         }
 
         void Release()
         {
-            _visit?.Stop();
+            _visit?.Stop(); _again?.Stop(); DropAsks(); Reading = false; _zoomHost = null; _dark = false;
             var v = View; View = null; _init = null; _committed = false; _ok = false; _nav++;
             if (v == null) return;
             Window?.RemoveView(v);
@@ -353,6 +354,7 @@ namespace Lumen
         /// Закрити назавжди. Якщо ще йде завантаження файлу, рушій доживе до його кінця.
         public void Close()
         {
+            _every?.Stop();
             if (ActiveDownloads > 0 && View != null) { _orphan = true; try { View.CoreWebView2.IsMuted = true; } catch (Exception) { } Window?.RemoveView(View); Window = null; return; }
             Release(); Window = null;
         }

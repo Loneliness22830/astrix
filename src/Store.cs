@@ -2,20 +2,26 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 
 namespace Lumen
 {
-    public class Site { public string Url { get; set; } public string Title { get; set; } }
+    public class Site { public string Url { get; set; } public string Title { get; set; } public string Folder { get; set; } }
     public class Visit { public string Url { get; set; } public string Title { get; set; } public long Time { get; set; } public int Count { get; set; } }
-    public class SavedTab { public string Url { get; set; } public string Title { get; set; } public bool Pinned { get; set; } public string Group { get; set; } }
+    public class SavedTab
+    {
+        public string Url { get; set; } public string Title { get; set; } public bool Pinned { get; set; } public string Group { get; set; } public string Name { get; set; } public int Every { get; set; }
+        [IgnoreDataMember] public int Batch; [IgnoreDataMember] public int At; [IgnoreDataMember] public int Color;      // лише для «Повернути закриту»
+    }
     public class SavedWindow
     {
         public List<SavedTab> Tabs { get; set; } = new List<SavedTab>();
         public List<string> Groups { get; set; } = new List<string>();
         public List<string> Shut { get; set; } = new List<string>();
+        public List<int> Colors { get; set; } = new List<int>();
         public int Active { get; set; }
         public double X { get; set; } public double Y { get; set; } public double W { get; set; } public double H { get; set; }
         public bool Max { get; set; }
@@ -35,6 +41,17 @@ namespace Lumen
         public bool AutoUpdate { get; set; } = true;
         public List<string> AdAllow { get; set; } = new List<string>();
         public List<string> NoSleep { get; set; } = new List<string>();
+        public bool Suggest { get; set; } = true;       // підказки пошуковика під час набору
+        public string Engine { get; set; } = "google";
+        public bool Recent { get; set; }                // Ctrl+Tab за порядком користування
+        public bool Peek { get; set; } = true;          // знімок сторінки при наведенні на вкладку
+        public bool NoNotify { get; set; }              // нікому не дозволяти сповіщення
+        public bool DarkPages { get; set; }
+        public List<string> DarkSkip { get; set; } = new List<string>();
+        public List<string> QuietSites { get; set; } = new List<string>();
+        public Dictionary<string, double> Zooms { get; set; } = new Dictionary<string, double>();
+        public int ReaderSize { get; set; } = 19;
+        public string ReaderTheme { get; set; } = "dark";   // dark, light, warm
         public string Version { get; set; }
         public string Notes { get; set; }
     }

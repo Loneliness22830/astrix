@@ -23,7 +23,7 @@ namespace Lumen
     {
         public readonly TextBox Input = new TextBox { Height = 58, FontSize = 18, Tag = "Сайт, пошук, вкладка або дія" };
         public readonly ListBox List = new ListBox { Margin = new Thickness(0, 8, 0, 0), MaxHeight = 420 };
-        public Func<string, List<OmniItem>> Source;
+        public Func<string, List<OmniItem>> Source; public Func<string, System.Threading.Tasks.Task<List<string>>> More; int _more;
         public event Action<OmniItem, bool> Picked; public event Action Cancelled, Typed;
         bool _own;
 
@@ -31,7 +31,7 @@ namespace Lumen
         {
             Input.SetResourceReference(StyleProperty, "Omni"); List.SetResourceReference(StyleProperty, "List"); List.ItemTemplate = (DataTemplate)Application.Current.FindResource("OmniRow");
             Children.Add(Input); Children.Add(List);
-            Input.TextChanged += Changed; Input.PreviewKeyDown += Keys;
+            Input.TextChanged += Changed; Input.PreviewKeyDown += Keys; Input.LostKeyboardFocus += (s, e) => _more++;
             List.PreviewMouseLeftButtonUp += (s, e) => { if (Item(e) is OmniItem i) Picked?.Invoke(i, Keyboard.Modifiers == ModifierKeys.Control); };
             List.PreviewMouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle && Item(e) is OmniItem i) Picked?.Invoke(i, true); };
         }
@@ -49,7 +49,23 @@ namespace Lumen
                 var full = Urls.Complete(text);
                 if (full != null && full.Length > text.Length) { _own = true; Input.Text = text + full.Substring(text.Length); Input.Select(text.Length, full.Length - text.Length); _own = false; }
             }
-            Fill(Input.Text); Typed?.Invoke();
+            Fill(Input.Text); Typed?.Invoke(); Ask(Input.Text.Substring(0, Input.SelectionLength > 0 ? Input.SelectionStart : Input.Text.Length));
+        }
+
+        /// Підказки пошуковика приходять трохи пізніше й лише дописуються знизу, щоб список не стрибав під рукою
+        async void Ask(string q)
+        {
+            int n = ++_more; if (More == null) return;
+            await System.Threading.Tasks.Task.Delay(130); if (n != _more) return;
+            var got = await More(q); if (n != _more || got.Count == 0 || !(List.ItemsSource is List<OmniItem> now)) return;
+            var seen = new HashSet<string>(now.Select(i => i.Title.ToLowerInvariant())) { q.Trim().ToLowerInvariant() };
+            var all = now.Take(7).Concat(got.Where(x => seen.Add(x.ToLowerInvariant())).Take(5).Select(x => new OmniItem { Glyph = "\uE721", Title = x, Url = Urls.Search(x) })).ToList();
+            int sel = List.SelectedIndex; List.ItemsSource = all; List.SelectedIndex = Math.Min(sel, all.Count - 1); Typed?.Invoke();
+        }
+        void Forget(OmniItem i)
+        {
+            if (Store.History.RemoveAll(v => v.Url == i.Url) == 0) return;
+            Store.SaveHistory(); int at = List.SelectedIndex; Fill(Input.Text); List.SelectedIndex = Math.Min(at, List.Items.Count - 1);
         }
 
         void Keys(object s, KeyEventArgs e)
@@ -66,7 +82,8 @@ namespace Lumen
                 var i = List.SelectedItem as OmniItem ?? (Input.Text.Trim() == "" ? null : new OmniItem { Url = Urls.Parse(Input.Text) });
                 if (i != null) Picked?.Invoke(i, Keyboard.Modifiers == ModifierKeys.Alt || Keyboard.Modifiers == ModifierKeys.Control);
             }
-            else if (k == Key.Escape) { e.Handled = true; Cancelled?.Invoke(); }
+            else if (k == Key.Escape) { e.Handled = true; _more++; Cancelled?.Invoke(); }
+            else if (k == Key.Delete && Keyboard.Modifiers == ModifierKeys.Shift && List.SelectedIndex > 0 && List.SelectedItem is OmniItem old && old.Url != null) { e.Handled = true; Forget(old); }
         }
 
         public static List<OmniItem> Find(MainWindow w, string q)
@@ -75,11 +92,22 @@ namespace Lumen
             var acts = w.Actions();
             if (q == "") return acts.Take(6).ToList();
             var found = Urls.Suggest(q).Select(x => new OmniItem { Glyph = x.Glyph, Icon = x.Glyph == "\uE721" || x.Glyph == "\uE774" ? null : Icons.Get(x.Url), Title = x.Title, Sub = x.Sub, Url = x.Url }).ToList();
-            var tabs = MainWindow.All.Where(x => x.Private == w.Private).SelectMany(x => x.Tabs).Where(t => t != w.Current && !t.Internal && (t.Title.ToLowerInvariant().Contains(low) || Urls.Pretty(t.Url).ToLowerInvariant().Contains(low))).Take(3)
+            var tabs = MainWindow.All.Where(x => x.Private == w.Private).SelectMany(x => x.Tabs).Where(t => t != w.Current && !t.Internal && (t.Shown.ToLowerInvariant().Contains(low) || Urls.Pretty(t.Url).ToLowerInvariant().Contains(low))).Take(3)
                 .Select(t => new OmniItem { Glyph = "\uE8A7", Icon = t.Icon, Title = t.Title, Sub = "Перейти на відкриту вкладку", Run = () => { t.Window.Select(t); t.Window.Activate(); } }).ToList();
             var open = new HashSet<string>(tabs.Select(t => t.Title)); var list = new List<OmniItem> { found[0] };
+            var place = Seek.Site(q, out bool sure); if (place != null) list.Insert(sure ? 0 : 1, place);
+            if (Calc.Try(q, out var sum)) list.Add(new OmniItem { Glyph = "\uE8EF", Title = sum, Sub = "Скопіювати відповідь", Run = () => w.Copy(sum.Replace("\u00A0", ""), "Скопійовано: " + sum) });
             list.AddRange(tabs); list.AddRange(acts.Where(a => a.Title.ToLowerInvariant().Contains(low)).Take(3)); list.AddRange(found.Skip(1).Where(f => !open.Contains(f.Title)).Take(6));
             return list;
+        }
+
+        /// Лише відкриті вкладки, Ctrl+Shift+A
+        public static List<OmniItem> Open(MainWindow w, string q)
+        {
+            var words = q.Trim().ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            return MainWindow.All.Where(x => x.Private == w.Private).SelectMany(x => x.Tabs).Where(t => words.All(z => (t.Shown + " " + Urls.Pretty(t.Url) + " " + t.Group?.Name).ToLowerInvariant().Contains(z)))
+                .OrderBy(t => t == w.Current).ThenByDescending(t => t.LastUsed).Take(60)
+                .Select(t => new OmniItem { Glyph = t.Internal ? "\uE7C3" : "\uE774", Icon = t.Icon, Title = t.Shown, Sub = Urls.Host(t.Url), Key = t == w.Current ? "ця вкладка" : t.Audio ? "грає звук" : t.Asleep ? "спить" : t.Group?.Name ?? "", Run = () => { t.Window?.Select(t); t.Window?.Activate(); } }).ToList();
         }
     }
 
@@ -87,13 +115,13 @@ namespace Lumen
     class Palette : Window
     {
         public static Palette Now;
-        readonly MainWindow _w; readonly OmniBox _box = new OmniBox(); bool _gone;
+        readonly MainWindow _w; readonly OmniBox _box = new OmniBox(); readonly bool _tabs; bool _gone;
         readonly UniformGridEx _cards = new UniformGridEx { Margin = new Thickness(0, 6, 0, 0) }; readonly TextBlock _hint = Ui.Note("", 10), _head = Ui.Text("Відкриті вкладки", 13.5, true);
         public OmniBox Box => _box;
 
-        public Palette(MainWindow w)
+        public Palette(MainWindow w, bool tabs)
         {
-            _w = w; Now = this; Owner = w; Title = "Lumen: пошук"; ShowInTaskbar = false; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; UseLayoutRounding = true;
+            _w = w; _tabs = tabs; Now = this; Owner = w; Title = "Lumen: пошук"; ShowInTaskbar = false; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; UseLayoutRounding = true;
             Resources.MergedDictionaries.Add(Theme.Make(w.Private)); SetResourceReference(FontFamilyProperty, "TextFont");
             var o = w.Root.PointToScreen(new Point(0, 0)); WindowStartupLocation = WindowStartupLocation.Manual; Left = o.X / w.Scale; Top = o.Y / w.Scale; Width = w.Root.ActualWidth; Height = w.Root.ActualHeight;
             Background = Brushes.Transparent;
@@ -107,18 +135,18 @@ namespace Lumen
             var p = new StackPanel(); p.Children.Add(_box); p.Children.Insert(0, new Border()); p.Children.Add(_hint); _hint.Margin = new Thickness(8, 8, 0, 0);
             _box.Children.Insert(1, _head); _box.Children.Insert(2, _cards); card.Child = p;
             var g = new Grid(); g.Children.Add(dim); g.Children.Add(glow); g.Children.Add(card); Content = g;
-            _box.Source = q => OmniBox.Find(w, q);
-            _box.Typed += () => { Empty(_box.Input.Text.Trim() == ""); _w.Current?.PrewarmIf(false); };
+            if (tabs) { _box.Source = q => OmniBox.Open(w, q); _box.Input.Tag = "Назва вкладки або сайту"; } else { _box.Source = q => OmniBox.Find(w, q); _box.More = q => Seek.Hints(q, w.Private); }
+            _box.Typed += () => { if (tabs) { if (_box.List.SelectedIndex < 0 && _box.List.Items.Count > 0) _box.List.SelectedIndex = 0; return; } Empty(_box.Input.Text.Trim() == ""); _w.Current?.PrewarmIf(false); };
             _box.Picked += Pick; _box.Cancelled += Leave;
             Deactivated += (s, e) => Leave();
             PreviewKeyDown += (s, e) => { var k = e.Key == Key.System ? e.SystemKey : e.Key; if (Keyboard.Modifiers == ModifierKeys.Control && k == Key.Space) { e.Handled = true; Leave(); } };
             Loaded += (s, e) =>
             {
-                Empty(true); _box.Fill(""); _box.Input.Focus(); Keyboard.Focus(_box.Input);
+                Empty(!tabs); _box.Fill(""); if (tabs && _box.List.Items.Count > 0) _box.List.SelectedIndex = 0; _box.Input.Focus(); Keyboard.Focus(_box.Input);
                 card.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110)));
                 card.RenderTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-10, 0, TimeSpan.FromMilliseconds(160)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
             };
-            _hint.Text = "Enter відкриє сайт у новій вкладці";
+            _hint.Text = tabs ? "Enter перейде на вкладку" : "Enter відкриє сайт у новій вкладці";
         }
 
         void Empty(bool on)
@@ -141,7 +169,7 @@ namespace Lumen
             if (t.Thumb == null) { var l = Ui.Text(Urls.Host(t.Url) == "" ? "?" : Urls.Host(t.Url).Substring(0, 1).ToUpper(), 30, true); l.Foreground = Brushes.White; l.HorizontalAlignment = HorizontalAlignment.Center; pic.Children.Add(l); }
             pic.Children.Add(img);
             if (t == _w.Current) t.Snap(() => { if (!_gone) img.Source = t.Thumb; });
-            var n = Ui.Text(t.Title, 13.5); n.TextWrapping = TextWrapping.NoWrap; n.TextTrimming = TextTrimming.CharacterEllipsis; n.Margin = new Thickness(4, 9, 4, 0);
+            var n = Ui.Text(t.Shown, 13.5); n.TextWrapping = TextWrapping.NoWrap; n.TextTrimming = TextTrimming.CharacterEllipsis; n.Margin = new Thickness(4, 9, 4, 0);
             var m = Ui.Note(t.Asleep ? "спить" : (t.Mb >= 1 ? t.Mb.ToString("0") + " МБ" : "відкрита") + (t.Audio ? ", грає" : ""), 1); m.Margin = new Thickness(4, 1, 4, 3); m.FontSize = 12.5;
             var p = new StackPanel(); p.Children.Add(pic); p.Children.Add(n); p.Children.Add(m);
             var b = Ui.Button("", "CardButton", () => { Leave(); t.Window.Select(t); t.Window.Activate(); }); b.Content = p; b.Margin = new Thickness(4);
@@ -158,7 +186,7 @@ namespace Lumen
         }
         public void Leave() { if (_gone) return; _gone = true; Now = null; Close(); _w.Activate(); _w.FocusTab(); }
 
-        public static void Toggle(MainWindow w) { if (Now != null) { Now.Leave(); return; } if (w.WindowState == WindowState.Minimized) return; new Palette(w).Show(); }
+        public static void Toggle(MainWindow w, bool tabs = false) { if (Now != null) { Now.Leave(); return; } if (w.WindowState == WindowState.Minimized) return; new Palette(w, tabs).Show(); }
     }
     class UniformGridEx : System.Windows.Controls.Primitives.UniformGrid { public UniformGridEx() { Columns = 4; Rows = 1; } }
 }
