@@ -224,10 +224,10 @@ namespace Lumen
             foreach (var t in w.Tabs.Where(z => z != x3).ToList()) w.CloseTab(t, false);
             var fr = w.OpenTab(B + "frames", true); await Until(() => fr.Title == "Із програвачем" && !fr.Loading); await Task.Delay(1500);
             int parts = (await Engine.Processes()).Count(z => z.ProcessInfo.Kind == Microsoft.Web.WebView2.Core.CoreWebView2ProcessKind.Renderer && Engine.Owners(z, new List<Tab> { fr }).Count > 0);
-            await w.Weigh(); double c0 = Native.Cpu(Process.GetCurrentProcess().Id); await Task.Delay(6000); double idle = (Native.Cpu(Process.GetCurrentProcess().Id) - c0) / 6000 / Environment.ProcessorCount * 100;
+            await w.Weigh(); double cpu0 = Native.Cpu(Process.GetCurrentProcess().Id); await Task.Delay(6000); double idle = (Native.Cpu(Process.GetCurrentProcess().Id) - cpu0) / 6000 / Environment.ProcessorCount * 100;
             Check("вікно в спокої не вантажить процесор", idle < 1.5, idle.ToString("0.00") + "%");
             w.OpenPage(Urls.Load); await Task.Delay(5000); var lp = (LoadPage)w.PageHost.Child; Check("одна вкладка, один рядок", lp.Rows.Count(z => z == "Із програвачем") == 1, "процесів у вкладки: " + parts + "; " + string.Join(" | ", lp.Rows)); Shot("load-one");
-            c0 = Native.Cpu(Process.GetCurrentProcess().Id); await Task.Delay(6000); Say("     процесор вікна на сторінці навантаження: " + ((Native.Cpu(Process.GetCurrentProcess().Id) - c0) / 6000 / Environment.ProcessorCount * 100).ToString("0.00") + "%");
+            cpu0 = Native.Cpu(Process.GetCurrentProcess().Id); await Task.Delay(6000); Say("     процесор вікна на сторінці навантаження: " + ((Native.Cpu(Process.GetCurrentProcess().Id) - cpu0) / 6000 / Environment.ProcessorCount * 100).ToString("0.00") + "%");
             w.CloseTab(w.Current, false); w.CloseTab(fr, false);
 
             // приватне вікно
