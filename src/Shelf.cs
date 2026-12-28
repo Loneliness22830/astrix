@@ -102,7 +102,7 @@ namespace Lumen
             _light.SetResourceReference(BackgroundProperty, awake ? "Accent" : "Line");
             _light.Effect = awake ? new DropShadowEffect { ShadowDepth = 0, BlurRadius = Math.Min(18, 6 + mb / 16), Color = Theme.Get(_shelf, "Accent"), Opacity = .9 } : null;
             bool hot = IsMouseOver && !icon;
-            _note.Text = t.Asleep ? "спить" : awake && mb >= 1 ? mb.ToString("0") + " МБ" : "";
+            _note.Text = t.Asleep ? "спить" : awake && mb > 0 ? Math.Max(1, mb).ToString("0") + " МБ" : "";
             _note.Visibility = icon || hot || t.Audio || t.Muted ? Visibility.Collapsed : Visibility.Visible;
             _sound.Visibility = !icon && (t.Audio || t.Muted) ? Visibility.Visible : Visibility.Collapsed;
             _close.Visibility = hot ? Visibility.Visible : Visibility.Collapsed;

@@ -183,7 +183,7 @@ namespace Lumen
             var x1 = w.OpenTab(B + "x1", true); var x2 = w.OpenTab(B + "x2", true); var x3 = w.OpenTab(B + "x3", true); await Until(() => !x3.Loading && !x2.Loading && !x1.Loading); await Task.Delay(500);
             var from = Mid(x3); var over = Mid(x1); await Drag(from, new System.Windows.Point(over.X, over.Y - 6)); Check("перетягнуто всередині полиці", w.Tabs.IndexOf(x3) == w.Tabs.IndexOf(x1) - 1, string.Join(",", w.Tabs.Select(t => t.Title)));
             var g1 = w.NewGroup(x1, "Навчання"); await Task.Delay(300); from = Mid(x2); over = Mid(x1); await Drag(from, new System.Windows.Point(over.X, over.Y + 8)); Check("вкладку перетягнуто в групу", x2.Group == g1, x2.Group?.Name ?? "без групи");
-            await w.Weigh(); await Task.Delay(400); Check("видно пам'ять вкладки", x3.Mb > 1, x3.Mb.ToString("0.0")); Shot("shelf");
+            await w.Weigh(); await Task.Delay(400); Check("видно пам'ять вкладки", x3.Mb > 0, x3.Mb.ToString("0.0")); Shot("shelf");
             g1.Collapsed = true; w.GroupsChanged(); await Task.Delay(400); Shot("group-shut"); g1.Collapsed = false; w.GroupsChanged(); await Task.Delay(300);
             await Js(x3, "window.mark=77"); w.Select(x3); await Task.Delay(300); from = Mid(x3);
             await Drag(from, new System.Windows.Point(from.X + 420, from.Y + 60)); Check("вкладку відірвано в окреме вікно", MainWindow.All.Count == 2 && x3.Window != w, MainWindow.All.Count.ToString());
