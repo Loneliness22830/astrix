@@ -45,6 +45,11 @@ namespace Lumen
             finally { CloseHandle(h); }
         }
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr a, string name);
+        [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        public static bool JoinJob() => AssignProcessToJobObject(CreateJobObject(IntPtr.Zero, null), GetCurrentProcess());
+
         public const uint NOSIZE = 1, NOMOVE = 2, NOZORDER = 4, NOACTIVATE = 16, FRAMECHANGED = 32;
 
         public static void Dwm(IntPtr h, int attr, int v) { try { DwmSetWindowAttribute(h, attr, ref v, 4); } catch (Exception) { } }
