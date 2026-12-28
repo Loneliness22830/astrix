@@ -100,7 +100,7 @@ namespace Lumen
             Native.SetWindowRgn(v.Handle, Native.CreateRoundRectRgn(0, 0, w + 1, h + 1, r, r), true);
         }
 
-        public bool StripHas(Native.POINT p, double slack)
+        internal bool StripHas(Native.POINT p, double slack)
         {
             if (WindowState == WindowState.Minimized || !IsVisible || _full) return false;
             var a = TitleRow.PointToScreen(new Point(0, 0)); var b = TitleRow.PointToScreen(new Point(TitleRow.ActualWidth, TitleRow.ActualHeight));
