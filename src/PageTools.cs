@@ -99,7 +99,7 @@ namespace Lumen
         public async Task<bool> Reader()
         {
             var t = Current; if (t?.Core == null || t.Internal) return false;
-            if (_readerJs == null) _readerJs = "(()=>{let module;" + Files.Resource("readability") + "\nreturn " + Files.Resource("reader").Trim() + "})()";
+            if (_readerJs == null) _readerJs = "(()=>{let module;" + Files.Resource("readability") + "\nconst out=" + Files.Resource("reader").Trim() + "\n;return out})()";
             var r = ""; try { r = await t.Core.ExecuteScriptAsync(_readerJs.Replace("(SET)", "(" + ReaderLook() + ")")); } catch (Exception ex) { App.Log(ex); }
             t.Reading = r == "\"ok\""; if (r != "\"ok\"" && r != "\"off\"") Toast("На цій сторінці немає статті, яку можна показати окремо");
             if (t == Current) SyncBar(); return t.Reading;

@@ -20,7 +20,7 @@ namespace Lumen
         {
             answer = null; var s = q.Trim().TrimEnd('=').Trim();
             if (s.Length < 3 || !Regex.IsMatch(s, @"^[\d\s+\-*/×÷:^().,%−]+$") || !Regex.IsMatch(s, @"\d[\s)%]*[+\-*/×÷:^−][\s(\-−]*\d")) return false;
-            if (Regex.IsMatch(s, @"^\+?[\d\s()\-−]+$") && Regex.Matches(s, @"[-−]").Count > 1 || Regex.IsMatch(s, @"^\d+(\.\d+){2,}|^\d{1,2}:\d{2}$|^0\d")) return false;      // телефон, дата, година
+            if (Regex.IsMatch(s, @"^\+?[\d\s()\-−]+$") && Regex.Matches(s, @"[-−]").Count > 1 && !Regex.IsMatch(s, @"\([-−]") || Regex.IsMatch(s, @"^\d+(\.\d+){2,}|^\d{1,2}:\d{2}$|^0\d")) return false;      // телефон, дата, година
             _s = Regex.Replace(s, @"\s", "").Replace('×', '*').Replace('÷', '/').Replace(':', '/').Replace('−', '-').Replace(',', '.'); _i = 0;
             try
             {

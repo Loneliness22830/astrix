@@ -279,7 +279,7 @@ namespace Lumen
             };
         }
 
-        async void SnapSoon() { int n = _nav; await Task.Delay(2500); if (n == _nav) Snap(); }
+        public async void SnapSoon() { int n = _nav; await Task.Delay(2500); if (n == _nav) Snap(); }
 
         // Записуємо відвідування з паузою: так ловимо й переходи всередині YouTube чи TikTok
         void Visited()

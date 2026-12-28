@@ -230,7 +230,7 @@ namespace Lumen
             Current = t; t.SyncZoom(true);
             if (old != null) { old.LastUsed = DateTime.Now; Memory(old, true); }
             t.LastUsed = DateTime.Now; Memory(t, false);
-            t.Wake();
+            t.Wake(); if (t.View != null && !t.Loading) t.SnapSoon();
             if (t.Group?.Collapsed == true || old?.Group?.Collapsed == true) Shelf.Layout(true);
             foreach (var i in Shelf.Items) i.Look();
             Shelf.Of(t)?.BringIntoView();
