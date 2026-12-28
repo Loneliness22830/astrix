@@ -36,33 +36,28 @@ namespace Lumen
 
     class NewTabPage : Grid, IPage
     {
-        readonly MainWindow _w; readonly WrapPanel _tiles = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 700, Margin = new Thickness(0, 30, 0, 0) };
-        readonly TextBox _q = new TextBox { Tag = "Що шукаємо?", Height = 54, FontSize = 17 };
-        readonly Scene _scene = new Scene();
+        readonly MainWindow _w; readonly WrapPanel _tiles = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 640, Margin = new Thickness(0, 26, 0, 0) };
+        readonly OmniBox _box = new OmniBox(); readonly Scene _scene = new Scene();
 
         public NewTabPage(MainWindow w)
         {
-            _w = w;
-            Children.Add(_scene);
-            var col = new Grid { MaxWidth = 700, Margin = new Thickness(24, 0, 24, 0) };
-            col.RowDefinitions.Add(new RowDefinition { Height = new GridLength(27, GridUnitType.Star) }); col.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); col.RowDefinitions.Add(new RowDefinition { Height = new GridLength(73, GridUnitType.Star) });
-            var box = new Grid { MaxWidth = 580 };
-            _q.SetResourceReference(StyleProperty, "Input"); _q.SetResourceReference(Control.BackgroundProperty, "Card");
-            var glow = new Border { CornerRadius = new CornerRadius(16), Opacity = .30, Margin = new Thickness(6), Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 34 } };
-            glow.SetResourceReference(Border.BackgroundProperty, "Accent");
-            _q.GotKeyboardFocus += (s, e) => glow.BeginAnimation(OpacityProperty, new DoubleAnimation(.6, TimeSpan.FromMilliseconds(200)));
-            _q.LostKeyboardFocus += (s, e) => glow.BeginAnimation(OpacityProperty, new DoubleAnimation(.30, TimeSpan.FromMilliseconds(250)));
-            _q.KeyDown += (s, e) => { if (e.Key == Key.Return && _q.Text.Trim() != "") { var u = Urls.Parse(_q.Text); _q.Text = ""; _w.Current?.Navigate(u); } };
-            _q.TextChanged += (s, e) => { if (_q.Text != "") _w.Current?.Prewarm(); };
-            box.Children.Add(glow); box.Children.Add(_q);
-            SetRow(box, 1); col.Children.Add(box);
-            SetRow(_tiles, 2); _tiles.VerticalAlignment = VerticalAlignment.Top; col.Children.Add(_tiles);
-            Children.Add(col);
+            _w = w; Children.Add(_scene);
+            var col = new StackPanel { MaxWidth = 640, Margin = new Thickness(24, 0, 24, 0), VerticalAlignment = VerticalAlignment.Top };
+            SizeChanged += (s, e) => col.Margin = new Thickness(24, Math.Max(24, ActualHeight * .20), 24, 0);
+            var card = new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(7) }; card.SetResourceReference(Border.BackgroundProperty, "Card");
+            card.Child = _box; col.Children.Add(card); col.Children.Add(_tiles); Children.Add(col);
+            _box.Source = q => q.Trim() == "" ? new List<OmniItem>() : OmniBox.Find(w, q);
+            _box.Typed += () => { bool empty = _box.Input.Text.Trim() == ""; _tiles.Visibility = empty ? Visibility.Visible : Visibility.Collapsed; if (!empty) _w.Current?.Prewarm(); };
+            _box.Cancelled += Clear;
+            _box.Picked += (i, alt) => { Clear(); if (i.Run != null) Dispatcher.BeginInvoke(i.Run); else if (alt) _w.OpenTab(i.Url, true); else { _w.Current?.Navigate(i.Url); _w.FocusTab(); } };
         }
+        void Clear() { _box.Set("", false); _box.Fill(""); _tiles.Visibility = Visibility.Visible; }
+        public OmniBox Box => _box;
+        public void FocusInput() { _box.Input.Focus(); Keyboard.Focus(_box.Input); }
 
         public void Refresh()
         {
-            _scene.InvalidateVisual(); _q.Text = "";
+            _scene.InvalidateVisual(); Clear();
             _tiles.Children.Clear();
             foreach (var f in Store.Favorites) _tiles.Children.Add(Tile(f));
             if (Store.Favorites.Count < 14) _tiles.Children.Add(Tile(null));
@@ -75,7 +70,7 @@ namespace Lumen
             var back = new Border { CornerRadius = new CornerRadius(16) }; back.SetResourceReference(Border.BackgroundProperty, "Card"); face.Children.Add(back);
             if (img != null) face.Children.Add(new Image { Source = img, Width = 26, Height = 26 });
             else if (f == null) { var g = Ui.Glyph("\uE710", 16); g.HorizontalAlignment = HorizontalAlignment.Center; face.Children.Add(g); }
-            else { var t = Ui.Text((f.Title + "?").Substring(0, 1).ToUpper(), 21, true); t.SetResourceReference(TextBlock.ForegroundProperty, "Accent"); t.HorizontalAlignment = HorizontalAlignment.Center; face.Children.Add(t); }
+            else { var t = Ui.Text((f.Title + "?").Substring(0, 1).ToUpper(), 21, true); t.Foreground = Brushes.White; back.Background = TabView.Paint(Urls.Host(f.Url)); t.HorizontalAlignment = HorizontalAlignment.Center; face.Children.Add(t); }
             var p = new StackPanel { Width = 92, Margin = new Thickness(0, 10, 0, 10) }; p.Children.Add(face);
             var n = Ui.Text(f?.Title ?? "Додати", 12.5); n.TextWrapping = TextWrapping.NoWrap; n.TextTrimming = TextTrimming.CharacterEllipsis; n.HorizontalAlignment = HorizontalAlignment.Center; n.Margin = new Thickness(4, 8, 4, 0); p.Children.Add(n);
             var b = Ui.Button("", "BaseButton", () => { if (f == null) Edit(null); else if (Keyboard.Modifiers == ModifierKeys.Control) _w.OpenTab(f.Url, false); else _w.Current?.Navigate(f.Url); });
@@ -238,7 +233,7 @@ namespace Lumen
                 row.MouseUp += (s, e) => { if (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers != ModifierKeys.Control) W.Current?.Navigate(b.Url); else if (e.ChangedButton != MouseButton.Right) W.OpenTab(b.Url, false); };
                 _l.Children.Add(item);
             }
-            if (_l.Children.Count == 0) _l.Children.Add(Ui.Note(q != "" ? "Нічого не знайдено." : "Закладок поки немає. Відкрийте сайт і натисніть зірочку в адресному рядку або Ctrl+D."));
+            if (_l.Children.Count == 0) _l.Children.Add(Ui.Note(q != "" ? "Нічого не знайдено." : "Закладок поки немає. Відкрийте сайт і натисніть зірочку вгорі праворуч або Ctrl+D."));
         }
         void Edit(Site b)
         {
@@ -349,12 +344,12 @@ namespace Lumen
             if (IsDefault()) Row("Браузер за замовчуванням", "Посилання з інших програм відкриваються в Lumen.", Ui.Glyph("\uE73E", 18, "Accent"));
             else Row("Браузер за замовчуванням", "Відкриються налаштування Windows: виберіть Lumen і натисніть «Зробити стандартним».", Ui.Button("Зробити основним", "Primary", MakeDefault));
             Row("Відкривати вкладки з минулого разу", null, Sw(s.Restore, v => s.Restore = v));
-            Row("Показувати панель закладок", "Ctrl+Shift+B", Sw(s.ShowBar, v => { s.ShowBar = v; foreach (var w in MainWindow.All) w.DrawBar(); }));
+            Row("Згорнута полиця", "Вкладки лишаються значками, сайту більше місця. Ctrl+B", Sw(s.Compact, v => { s.Compact = v; foreach (var w in MainWindow.All) w.Fold(); }));
             Row("Тема", null, Choice(s.Theme, v => { s.Theme = v; App.ApplyTheme(); }, ("Темна", "dark"), ("Світла", "light"), ("Як у Windows", "auto")));
             Title("Пам'ять");
             Row("Присипляти вкладки", "Якщо вкладку не чіпали стільки хвилин, вона звільняє пам'ять. Закріплені вкладки, музика, завантаження й недописаний текст не засинають.", Choice(s.SleepMinutes, v => s.SleepMinutes = v, ("5", 5), ("10", 10), ("30", 30), ("Ніколи", 0)));
             Title("Захист");
-            Row("Блокувати рекламу й трекери", s.AdAllow.Count > 0 ? "Вимкнено на сайтах: " + string.Join(", ", s.AdAllow) : "Вимкнути для окремого сайту можна щитом в адресному рядку.", Sw(s.AdBlock, v => s.AdBlock = v));
+            Row("Блокувати рекламу й трекери", s.AdAllow.Count > 0 ? "Вимкнено на сайтах: " + string.Join(", ", s.AdAllow) : "Вимкнути для окремого сайту можна щитом угорі праворуч.", Sw(s.AdBlock, v => s.AdBlock = v));
             Row("Очистити дані", "Історія, файли cookie й кеш. На сайтах доведеться увійти знову. Закладки й паролі залишаться.", Ui.Button("Очистити", "Soft", Clear));
             Title("Оновлення");
             Upd();

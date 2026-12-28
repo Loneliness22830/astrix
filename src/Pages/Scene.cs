@@ -4,64 +4,38 @@ using System.Windows.Media;
 
 namespace Lumen
 {
-    /// Фон нової вкладки: світло за горами. Малюється один раз, без картинок і без навантаження.
+    /// Фон нової вкладки: світло з-за темного диска, як на іконці. Малюється один раз, без картинок.
     class Scene : FrameworkElement
     {
         public Scene() { ClipToBounds = true; IsHitTestVisible = false; }
-        Color C(string k) => Theme.Get(this, k);
-        static Color A(Color c, double a) => Color.FromArgb((byte)(255 * a), c.R, c.G, c.B);
+        static Color A(Color c, double a) => Color.FromArgb((byte)(255 * Math.Max(0, Math.Min(1, a))), c.R, c.G, c.B);
 
         protected override void OnRender(DrawingContext d)
         {
             double w = ActualWidth, h = ActualHeight;
             if (w < 2 || h < 2) return;
+            Color sky = Theme.Get(this, "SkyTop"), low = Theme.Get(this, "SkyLow"), glow = Theme.Get(this, "SkyGlow"), disc = Theme.Get(this, "SkyDisc");
             var all = new Rect(0, 0, w, h);
             d.PushClip(new RectangleGeometry(all, 12, 12));
-            var sky = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-            Color top = C("SkyTop"), low = C("SkyLow"), glow = C("SkyGlow");
-            sky.GradientStops.Add(new GradientStop(top, 0)); sky.GradientStops.Add(new GradientStop(Mix(top, low, .28), .42)); sky.GradientStops.Add(new GradientStop(low, .82));
-            d.DrawRectangle(sky, null, all);
-
-            var rnd = new Random(7);
-            if (top.R + top.G + top.B < 200)
-                for (int i = 0; i < 150; i++)
-                {
-                    double y = Math.Pow(rnd.NextDouble(), 1.5) * h * .62, r = .5 + rnd.NextDouble() * .8;
-                    d.DrawEllipse(new SolidColorBrush(Color.FromArgb((byte)(40 + rnd.Next(150) * (1 - y / h)), 220, 232, 255)), null, new Point(rnd.NextDouble() * w, y), r, r);
-                }
-
-            double gx = w * .69, gy = h * .80;
-            foreach (var (rx, ry, a) in new[] { (.62, .62, .34), (.30, .36, .42), (.11, .15, .75) })
+            d.DrawRectangle(new LinearGradientBrush(sky, low, 90), null, all);
+            double r = Math.Max(w * .95, h), cx = w * .5, cy = h * .70 + r;
+            RadialGradientBrush Ring(params (double at, double a)[] s)
             {
-                var g = new RadialGradientBrush();
-                g.GradientStops.Add(new GradientStop(A(glow, a), 0)); g.GradientStops.Add(new GradientStop(A(glow, a * .34), .42)); g.GradientStops.Add(new GradientStop(A(glow, 0), 1));
-                d.DrawEllipse(g, null, new Point(gx, gy), w * rx, h * ry);
+                var g = new RadialGradientBrush(); foreach (var (at, a) in s) g.GradientStops.Add(new GradientStop(A(glow, a), at)); return g;
             }
-            Ridge(d, w, h, .775, .085, 2.1, 11, "Ridge1"); Ridge(d, w, h, .855, .10, 1.5, 5, "Ridge2"); Ridge(d, w, h, .945, .075, 1.1, 23, "Ridge3");
+            double o = r * 1.42; double e = r / o;                                     // світіння назовні від краю диска
+            d.DrawEllipse(Ring((0, 0), (e - .002, 0), (e, .85), (e + .02, .40), (e + .07, .17), (e + .16, .06), (1, 0)), null, new Point(cx, cy), o, o);
+            // найяскравіше місце ліворуч, як на іконці
+            double ang = -Math.PI / 2 - .24, hx = cx + Math.Cos(ang) * r, hy = cy + Math.Sin(ang) * r;
+            var hot = new RadialGradientBrush(); hot.GradientStops.Add(new GradientStop(A(glow, .75), 0)); hot.GradientStops.Add(new GradientStop(A(glow, .20), .35)); hot.GradientStops.Add(new GradientStop(A(glow, 0), 1));
+            d.DrawEllipse(hot, null, new Point(hx, hy), w * .36, h * .24);
+            var body = new RadialGradientBrush(); body.GradientStops.Add(new GradientStop(disc, .9)); body.GradientStops.Add(new GradientStop(disc, .985)); body.GradientStops.Add(new GradientStop(Mix(disc, glow, .22), 1));
+            d.DrawEllipse(body, null, new Point(cx, cy), r, r);
+            var rim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+            foreach (var (at, a) in new[] { (0.0, .0), (.22, .5), (.38, 1.0), (.55, .55), (.85, .0) }) rim.GradientStops.Add(new GradientStop(A(Mix(glow, Colors.White, .55), a), at));
+            d.DrawEllipse(null, new Pen(rim, 2.2), new Point(cx, cy), r, r);
             d.Pop();
         }
-
         static Color Mix(Color a, Color b, double t) => Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
-
-        void Ridge(DrawingContext d, double w, double h, double level, double amp, double freq, int seed, string color)
-        {
-            var r = new Random(seed); var ph = new double[7]; for (int i = 0; i < 7; i++) ph[i] = r.NextDouble() * 7;
-            var g = new StreamGeometry();
-            using (var c = g.Open())
-            {
-                c.BeginFigure(new Point(0, h), true, true);
-                for (double x = 0; x <= w + 4; x += 4)
-                {
-                    double t = x / Math.Max(w, 1) * 6.28 * freq, y = 0, k = 1;
-                    for (int i = 0; i < 7; i++) { y += (1 - Math.Abs(Math.Sin(t * .5 * Math.Pow(1.9, i) + ph[i])) * 1.6) * k; k *= .47; }
-                    c.LineTo(new Point(x, (level - y * amp * .62) * h), false, false);
-                }
-                c.LineTo(new Point(w, h), false, false);
-            }
-            g.Freeze();
-            var col = C(color);
-            var b = new LinearGradientBrush(Mix(col, C("SkyLow"), .22), col, new Point(0, 0), new Point(0, .55));
-            d.DrawGeometry(b, null, g);
-        }
     }
 }

@@ -20,6 +20,9 @@ namespace Lumen
     {
         public MainWindow Window;
         public Tab Opener;
+        public TabGroup Group;
+        public double Mb;                      // пам'ять цієї вкладки
+        public ImageSource Thumb;               // маленький знімок сторінки для Ctrl+Пробіл
         public readonly bool Private;
         public string Url = Urls.NewTab, Title = "Нова вкладка";
         public bool Pinned, Loading, Audio, Muted, Asleep;
@@ -125,6 +128,28 @@ namespace Lumen
         public void ToggleMute() { Muted = !Muted; if (Core != null) Core.IsMuted = Muted; Raise(); }
 
         /// Готує рушій наперед, поки людина ще набирає адресу
+        public void PrewarmIf(bool here) { if (here || Url == Urls.NewTab) Prewarm(); }
+        public void Weigh(double mb) { if (Math.Abs(Mb - mb) < 2) return; Mb = mb; Raise(); }
+
+        /// Знімок видимої сторінки. Живе лише в пам'яті програми, на диск не пишеться.
+        public async void Snap(Action done = null)
+        {
+            var c = Core;
+            if (c == null || !Selected || Internal || Loading) return;
+            try
+            {
+                using (var m = new MemoryStream())
+                {
+                    await c.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, m);
+                    if (m.Length == 0) return;
+                    m.Position = 0;
+                    var i = new BitmapImage(); i.BeginInit(); i.CacheOption = BitmapCacheOption.OnLoad; i.DecodePixelWidth = 340; i.StreamSource = m; i.EndInit(); i.Freeze();
+                    Thumb = i; done?.Invoke();
+                }
+            }
+            catch (Exception) { }
+        }
+
         public void Prewarm() { if (View == null) _ = EnsureCore(); }
 
         public Task<CoreWebView2> EnsureCore() => _init ?? (_init = Init());
@@ -185,7 +210,7 @@ namespace Lumen
             core.NavigationCompleted += (s, e) =>
             {
                 Loading = false; _ok = e.IsSuccess;
-                Raise(); Visited();
+                Raise(); Visited(); SnapSoon();
                 if (_scroll > 0 && e.IsSuccess)
                 {
                     var y = ((int)_scroll).ToString(); _scroll = -1;
@@ -249,6 +274,8 @@ namespace Lumen
             };
         }
 
+        async void SnapSoon() { int n = _nav; await Task.Delay(2500); if (n == _nav) Snap(); }
+
         // Записуємо відвідування з паузою: так ловимо й переходи всередині YouTube чи TikTok
         void Visited()
         {
@@ -297,7 +324,7 @@ namespace Lumen
             catch (Exception) { if (View != view || Selected) return false; }
             var keep = _scroll;
             Release();
-            _scroll = keep; Asleep = true; Loading = false; Audio = false;
+            _scroll = keep; Asleep = true; Loading = false; Audio = false; Mb = 0;
             Raise();
             return true;
         }

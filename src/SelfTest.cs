@@ -38,7 +38,7 @@ namespace Lumen
             foreach (var q in to) { for (int i = 1; i <= 20; i++) { Native.SetCursorPos((int)(p.X + (q.X - p.X) * i / 20), (int)(p.Y + (q.Y - p.Y) * i / 20)); await Task.Delay(16); } p = q; await Task.Delay(400); }
             Native.mouse_event(4, 0, 0, 0, UIntPtr.Zero); await Task.Delay(500);
         }
-        static System.Windows.Point Mid(Tab t) { var v = t.Window.Strip.Of(t); return v.PointToScreen(new System.Windows.Point(Math.Min(60, v.ActualWidth / 2), 17)); }
+        static System.Windows.Point Mid(Tab t) { var v = t.Window.Shelf.Of(t); return v.PointToScreen(new System.Windows.Point(Math.Min(60, v.ActualWidth / 2), 18)); }
         static async Task Click(UIElement e) { var p = e.PointToScreen(new System.Windows.Point(e.RenderSize.Width / 2, e.RenderSize.Height / 2)); Native.SetCursorPos((int)p.X, (int)p.Y); await Task.Delay(120); Native.mouse_event(2, 0, 0, 0, UIntPtr.Zero); Native.mouse_event(4, 0, 0, 0, UIntPtr.Zero); await Task.Delay(500); }
 
         const string B = "http://localhost:8377/";
@@ -96,7 +96,7 @@ namespace Lumen
             {
                 Check("після перезапуску ті самі вікна", MainWindow.All.Count == 1, MainWindow.All.Count.ToString());
                 Check("після перезапуску ті самі вкладки", string.Join("|", w.Tabs.Select(t => t.Url)) == File.ReadAllText(Path.Combine(Out, "expect.txt")), string.Join("|", w.Tabs.Select(t => t.Url)));
-                Check("закріплена лишилася закріпленою", w.Tabs[0].Pinned);
+                Check("закріплена лишилася закріпленою", w.Tabs[0].Pinned); Check("група на місці", w.Groups.Count == 1 && w.Tabs.Last().Group?.Name == "Група");
                 Check("неактивні вкладки не завантажено", w.Tabs.Count(t => t.View != null) <= 1);
                 Check("історія на місці", Store.History.Count > 3, Store.History.Count.ToString());
                 Check("закладка на місці", Store.Bookmarks.Count == 1);
@@ -106,15 +106,15 @@ namespace Lumen
             Serve();
             Shot("newtab");
             Check("нова вкладка не запускає рушій", w.Current.View == null);
-            Check("курсор стоїть в адресному рядку", w.Address.IsKeyboardFocused);
+            var page = (NewTabPage)w.PageHost.Child; Check("курсор стоїть у полі пошуку", page.Box.Input.IsKeyboardFocused);
 
             // адреси
             foreach (var (t, u) in new[] { ("youtube.com", "https://youtube.com"), ("що таке кіт", Urls.Search("що таке кіт")), ("localhost:80/a", "http://localhost:80/a"), ("рада.укр/х", "https://рада.укр/х"), ("3.14", Urls.Search("3.14")), ("node.js", "https://node.js"), ("192.168.0.1", "http://192.168.0.1"), ("a@b.com", Urls.Search("a@b.com")), ("javascript:alert(1)", Urls.Search("javascript:alert(1)")) })
                 Check("адреса «" + t + "»", Urls.Parse(t) == u, Urls.Parse(t));
 
             // набір з клавіатури й підказки
-            await Type("you"); Check("дописує youtube.com", w.Address.Text == "youtube.com", w.Address.Text); Check("підказки відкрито", w.SuggestPopup.IsOpen); Shot("suggest");
-            await Key(Esc); await Key(Esc);
+            await Type("you"); Check("дописує youtube.com", page.Box.Input.Text == "youtube.com", page.Box.Input.Text); Check("підказки відкрито", page.Box.List.Items.Count > 1); Shot("suggest");
+            await Key(Esc); Check("Esc очищує", page.Box.Input.Text == "");
 
             var a = w.Current;
             await Load(a, B + "a"); Check("сторінка відкрилась", a.Title == "Сторінка a", a.Title);
@@ -132,7 +132,12 @@ namespace Lumen
             await Key(Ctrl, Shift, (byte)'T'); await Until(() => w.Current.Url == B + "c"); Check("Ctrl+Shift+T повертає закриту", w.Tabs.Count == 2 && w.Current.Url == B + "c", w.Current.Url);
             await Until(() => !w.Current.Loading); w.Current.View?.Focus(); await Task.Delay(300);
             var was = w.Current; await Key(Ctrl, Tb); Check("Ctrl+Tab", w.Current != was);
-            await Key(Ctrl, (byte)'L'); Check("Ctrl+L", w.Address.IsKeyboardFocused);
+            w.Current.View?.Focus(); await Task.Delay(200); await Key(Ctrl, (byte)'L'); await Until(() => Palette.Now != null, 3); await Task.Delay(300); Check("Ctrl+L відкриває адресу", Palette.Now?.Box.Input.IsKeyboardFocused == true && Palette.Now.Box.Input.Text == w.Current.Url, Palette.Now?.Box.Input.Text);
+            await Key(Esc); Check("Esc закриває пошук з усього", Palette.Now == null); await Task.Delay(300);
+            int tc = w.Tabs.Count; await Key(Ctrl, 0x20); await Until(() => Palette.Now != null, 3); await Task.Delay(900); Shot("palette"); Check("Ctrl+Пробіл зі сторінки", Palette.Now != null);
+            await Type("hist"); await Key(Esc); await Task.Delay(300); await Key(Ctrl, 0x20); await Task.Delay(500); Palette.Now.Box.Input.Text = "темн"; await Task.Delay(300); Check("знаходить дію за назвою", Palette.Now.Box.List.Items.OfType<OmniItem>().Any(x => x.Title.Contains("тема")) || Theme.Dark); await Key(Esc); await Task.Delay(300);
+            w.OpenPalette(); await Task.Delay(500); Palette.Now.Box.Input.Text = "localhost:8377/a"; await Task.Delay(200); await Key(Enter); await Until(() => w.Tabs.Count == tc + 1 && w.Current.Title == "Сторінка a", 8); Check("Enter відкриває сайт у новій вкладці", w.Tabs.Count == tc + 1 && w.Current.Url == B + "a", w.Tabs.Count + " " + w.Current.Url); w.CloseTab(w.Current);
+            await Until(() => w.Current.View != null && !w.Current.Loading);
             await Key(Ctrl, (byte)'D'); Check("Ctrl+D додає закладку", Store.Bookmarks.Count == 1);
             w.Current.View.Focus(); await Task.Delay(200);
             await Key(0x7A); Check("F11 на весь екран", w.IsFull); await Task.Delay(400); Shot("full"); await Key(0x7A); Check("F11 назад", !w.IsFull);
@@ -176,14 +181,17 @@ namespace Lumen
             // закріплення і перетягування
             w.Pin(other, true); await Task.Delay(300); Check("закріплено й стоїть першою", w.Tabs[0] == other && other.Pinned);
             var x1 = w.OpenTab(B + "x1", true); var x2 = w.OpenTab(B + "x2", true); var x3 = w.OpenTab(B + "x3", true); await Until(() => !x3.Loading && !x2.Loading && !x1.Loading); await Task.Delay(500);
-            var from = Mid(x3); await Drag(from, new System.Windows.Point(Mid(x1).X, from.Y)); Check("перетягнуто всередині смуги", w.Tabs.IndexOf(x3) == w.Tabs.IndexOf(x1) - 1, string.Join(",", w.Tabs.Select(t => t.Title)));
-            Shot("tabs");
-            await Js(x3, "window.mark=77"); from = Mid(x3);
-            await Drag(from, new System.Windows.Point(from.X + 60, from.Y + 220)); Check("вкладку відірвано в окреме вікно", MainWindow.All.Count == 2 && x3.Window != w, MainWindow.All.Count.ToString());
+            var from = Mid(x3); var over = Mid(x1); await Drag(from, new System.Windows.Point(over.X, over.Y - 6)); Check("перетягнуто всередині полиці", w.Tabs.IndexOf(x3) == w.Tabs.IndexOf(x1) - 1, string.Join(",", w.Tabs.Select(t => t.Title)));
+            var g1 = w.NewGroup(x1, "Навчання"); await Task.Delay(300); from = Mid(x2); over = Mid(x1); await Drag(from, new System.Windows.Point(over.X, over.Y + 8)); Check("вкладку перетягнуто в групу", x2.Group == g1, x2.Group?.Name ?? "без групи");
+            await w.Weigh(); await Task.Delay(400); Check("видно пам'ять вкладки", x3.Mb > 1, x3.Mb.ToString("0.0")); Shot("shelf");
+            g1.Collapsed = true; w.GroupsChanged(); await Task.Delay(400); Shot("group-shut"); g1.Collapsed = false; w.GroupsChanged(); await Task.Delay(300);
+            await Js(x3, "window.mark=77"); w.Select(x3); await Task.Delay(300); from = Mid(x3);
+            await Drag(from, new System.Windows.Point(from.X + 420, from.Y + 60)); Check("вкладку відірвано в окреме вікно", MainWindow.All.Count == 2 && x3.Window != w, MainWindow.All.Count.ToString());
             await Task.Delay(500); Check("сторінка при цьому не перезавантажилась", await Js(x3, "window.mark") == "77", await Js(x3, "window.mark")); Shot("torn");
-            var back = Mid(x3); var into = Mid(x2); await Drag(back, new System.Windows.Point(back.X, back.Y + 30), new System.Windows.Point(into.X, into.Y));
+            var back = Mid(x3); var into = Mid(x1); await Drag(back, new System.Windows.Point(back.X + 30, back.Y), new System.Windows.Point(into.X, into.Y + 5));
             Check("вкладку повернуто назад", MainWindow.All.Count == 1 && x3.Window == w && w.Tabs.Contains(x3), MainWindow.All.Count + " " + w.Tabs.Count);
             Check("і вона жива", await Js(x3, "window.mark") == "77"); await Task.Delay(400); Shot("merged");
+            MainWindow.ToggleFold(); await Task.Delay(600); Shot("compact"); MainWindow.ToggleFold(); await Task.Delay(300);
 
             // сторінки
             w.OpenPage(Urls.History); await Task.Delay(500); Shot("history"); w.OpenPage(Urls.Bookmarks); await Task.Delay(400); Shot("bookmarks"); w.OpenPage(Urls.Downloads); await Task.Delay(400); Shot("downloads"); w.OpenPage(Urls.Settings); await Task.Delay(500); Shot("settings");
@@ -215,7 +223,7 @@ namespace Lumen
                 foreach (var sec in new[] { 5, 25, 45 }) { await Task.Delay(sec * 1000); Say("     Пам'ять, 3 із 4 сплять, ще +" + sec + " с: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail()); } Shot("asleep");
                 foreach (var t in tabs.Skip(1)) w.CloseTab(t, false);
                 w.Select(one); one.Navigate(B + "a"); await Task.Delay(1500);
-                var y1 = w.OpenTab(B + "y1", true); w.OpenTab(B + "y2", true); await Task.Delay(1500); w.Pin(y1, true);
+                var y1 = w.OpenTab(B + "y1", true); w.OpenTab(B + "y2", true); await Task.Delay(1500); w.Pin(y1, true); w.NewGroup(w.Tabs.Last(), "Група"); 
             }
             await Task.Delay(1500);
             File.WriteAllText(Path.Combine(Out, "expect.txt"), string.Join("|", w.Tabs.Select(t => t.Url)));

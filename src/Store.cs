@@ -10,10 +10,12 @@ namespace Lumen
 {
     public class Site { public string Url { get; set; } public string Title { get; set; } }
     public class Visit { public string Url { get; set; } public string Title { get; set; } public long Time { get; set; } public int Count { get; set; } }
-    public class SavedTab { public string Url { get; set; } public string Title { get; set; } public bool Pinned { get; set; } }
+    public class SavedTab { public string Url { get; set; } public string Title { get; set; } public bool Pinned { get; set; } public string Group { get; set; } }
     public class SavedWindow
     {
         public List<SavedTab> Tabs { get; set; } = new List<SavedTab>();
+        public List<string> Groups { get; set; } = new List<string>();
+        public List<string> Shut { get; set; } = new List<string>();
         public int Active { get; set; }
         public double X { get; set; } public double Y { get; set; } public double W { get; set; } public double H { get; set; }
         public bool Max { get; set; }
@@ -25,7 +27,8 @@ namespace Lumen
         public bool Restore { get; set; } = true;
         public int SleepMinutes { get; set; } = 10;
         public bool AdBlock { get; set; } = true;
-        public bool ShowBar { get; set; } = true;
+        public bool Compact { get; set; }
+        public double Side { get; set; } = 280;
         public bool AutoUpdate { get; set; } = true;
         public List<string> AdAllow { get; set; } = new List<string>();
         public List<string> NoSleep { get; set; } = new List<string>();

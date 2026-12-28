@@ -56,9 +56,7 @@ namespace Lumen
                     if (p.Mb == 0) continue;
                     if (kind == CoreWebView2ProcessKind.Renderer)
                     {
-                        var ids = new HashSet<uint>();
-                        foreach (var f in x.AssociatedFrameInfos) for (var a = f; a != null; a = a.ParentFrameInfo) ids.Add(a.FrameId);
-                        var mine = tabs.Where(t => t.Core != null && ids.Contains(t.Core.FrameId)).ToList();
+                        var mine = Engine.Owners(x, tabs);
                         p.Order = mine.Count > 0 ? 0 : 3;
                         p.Name = mine.Count > 0 ? string.Join(", ", mine.Select(t => t.Private ? "Приватна вкладка" : t.Title)) : "Сторінка, яка завершує роботу";
                         p.Glyph = "\uE774"; p.Icon = mine.FirstOrDefault()?.Icon; p.Tab = mine.Count == 1 ? mine[0] : null;

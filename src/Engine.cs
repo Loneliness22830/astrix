@@ -36,6 +36,29 @@ namespace Lumen
             try { return (await (await _env).GetProcessExtendedInfosAsync()).ToList(); } catch (Exception) { return new List<CoreWebView2ProcessExtendedInfo>(); }
         }
 
+        /// Розподіляє пам'ять рушія між вкладками й повертає загальну
+        public static async Task<long> Weigh()
+        {
+            long sum = Native.Memory(Process.GetCurrentProcess().Id);
+            var tabs = MainWindow.All.SelectMany(w => w.Tabs).ToList(); var got = new Dictionary<Tab, double>();
+            foreach (var x in await Processes())
+            {
+                var b = Native.Memory(x.ProcessInfo.ProcessId); sum += b;
+                if (x.ProcessInfo.Kind != CoreWebView2ProcessKind.Renderer) continue;
+                var mine = Owners(x, tabs);
+                foreach (var t in mine) got[t] = (got.TryGetValue(t, out var o) ? o : 0) + b / 1048576.0 / mine.Count;
+            }
+            foreach (var t in tabs) t.Weigh(got.TryGetValue(t, out var mb) ? mb : 0);
+            return sum / 1048576;
+        }
+
+        public static List<Tab> Owners(CoreWebView2ProcessExtendedInfo x, List<Tab> tabs)
+        {
+            var ids = new HashSet<uint>();
+            foreach (var f in x.AssociatedFrameInfos) for (var a = f; a != null; a = a.ParentFrameInfo) ids.Add(a.FrameId);
+            return tabs.Where(t => t.Core != null && ids.Contains(t.Core.FrameId)).ToList();
+        }
+
         // Пам'ять, яку програма й усі її процеси рушія тримають лише для себе
         public static async Task<long> MemoryMb()
         {
