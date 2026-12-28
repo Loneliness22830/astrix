@@ -34,7 +34,7 @@
           <Button x:Name="FoldBtn" Style="{StaticResource IconButton}" Width="36" Height="36" Content="&#xE76B;" FontSize="13" Click="Fold_Click" ToolTip="Згорнути полицю (Ctrl+B)"/>
         </StackPanel>
       </Grid>
-      <ScrollViewer x:Name="ShelfScroll" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-6,0" Padding="0,0,6,0"><l:Shelf x:Name="Shelf"/></ScrollViewer>
+      <ScrollViewer x:Name="ShelfScroll" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-6,0" Padding="0,0,6,0"><l:Shelf x:Name="Shelf" VerticalAlignment="Top"/></ScrollViewer>
     </DockPanel>
     <Thumb x:Name="SideGrip" Width="6" HorizontalAlignment="Right" Cursor="SizeWE" Opacity="0" Margin="0,44,-3,10" DragDelta="Side_Drag" DragCompleted="Side_Done" Panel.ZIndex="5"/>
 

@@ -136,7 +136,7 @@ namespace Lumen
         void StartScale()
         {
             // Вагу вкладок міряємо рідко й лише коли на вікно дивляться
-            var t = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(3) };
+            var t = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
             t.Tick += async (s, e) => { t.Interval = TimeSpan.FromSeconds(8); if (IsActive && !_full && !Store.Settings.Compact) await Weigh(); };
             t.Start(); Closed += (s, e) => t.Stop();
         }
@@ -334,7 +334,7 @@ namespace Lumen
             var t = Current;
             if (t == null) return;
             Title = t.Title + (Private ? " (приватне)" : "") + " – Lumen";
-            BackBtn.IsEnabled = t.CanBack; FwdBtn.IsEnabled = t.CanForward;
+            BackBtn.IsEnabled = t.CanBack; FwdBtn.IsEnabled = t.CanForward; ReloadBtn.IsEnabled = !t.Internal;
             ReloadBtn.Content = t.Loading ? "\uE711" : "\uE72C"; ReloadBtn.ToolTip = t.Loading ? "Зупинити (Esc)" : "Оновити (F5)";
             bool http = t.Url.StartsWith("http://"), local = Urls.Host(t.Url) == "localhost";
             AddressText.Text = t.Internal ? "Знайти або відкрити" : Urls.IsWeb(t.Url) ? Urls.Host(t.Url) : Urls.Pretty(t.Url);

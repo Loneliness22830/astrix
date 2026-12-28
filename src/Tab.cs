@@ -24,7 +24,7 @@ namespace Lumen
         public double Mb;                      // пам'ять цієї вкладки
         public ImageSource Thumb;               // маленький знімок сторінки для Ctrl+Пробіл
         public readonly bool Private;
-        public string Url = Urls.NewTab, Title = "Нова вкладка";
+        public string Url = Urls.NewTab, Title = "Початок";
         public bool Pinned, Loading, Audio, Muted, Asleep;
         public ImageSource Icon;
         public WebView2 View;
@@ -58,7 +58,7 @@ namespace Lumen
                 case Urls.Downloads: return "Завантаження";
                 case Urls.Settings: return "Налаштування";
                 case Urls.Load: return "Навантаження";
-                default: return "Нова вкладка";
+                default: return "Початок";
             }
         }
 
@@ -129,7 +129,7 @@ namespace Lumen
 
         /// Готує рушій наперед, поки людина ще набирає адресу
         public void PrewarmIf(bool here) { if (here || Url == Urls.NewTab) Prewarm(); }
-        public void Weigh(double mb) { if (Math.Abs(Mb - mb) < 2) return; Mb = mb; Raise(); }
+        public void Weigh(double mb) { if (Mb == mb || Mb > 0 && mb > 0 && Math.Abs(Mb - mb) < 2) return; Mb = mb; Raise(); }
 
         /// Знімок видимої сторінки. Живе лише в пам'яті програми, на диск не пишеться.
         public async void Snap(Action done = null)

@@ -65,7 +65,13 @@ namespace Lumen
         public void Detach() { Tab.Changed -= OnChanged; Spin(false); }
 
         static readonly Color[] Paints = { Color.FromRgb(47, 107, 255), Color.FromRgb(31, 138, 91), Color.FromRgb(122, 79, 224), Color.FromRgb(184, 90, 18), Color.FromRgb(196, 50, 94), Color.FromRgb(20, 128, 150) };
-        public static Brush Paint(string host) { int h = 17; foreach (var c in host ?? "") h = h * 31 + c; var b = new SolidColorBrush(Paints[(h & 0x7fffffff) % Paints.Length]); b.Freeze(); return b; }
+        // Свої кольори для сайтів, у яких іконки ще не завантажено
+        static readonly Dictionary<string, string> Known = new Dictionary<string, string> { { "youtube.com", "#D92D2D" }, { "google.com", "#2F6BFF" }, { "web.telegram.org", "#2A93D5" }, { "tiktok.com", "#30364A" }, { "mail.google.com", "#C5422F" }, { "github.com", "#3A4252" }, { "facebook.com", "#1F66D6" }, { "instagram.com", "#C13584" } };
+        public static Brush Paint(string host)
+        {
+            if (Known.TryGetValue(host ?? "", out var k)) { var kb = new SolidColorBrush((Color)ColorConverter.ConvertFromString(k)); kb.Freeze(); return kb; }
+            int h = 17; foreach (var c in host ?? "") h = h * 31 + c; var b = new SolidColorBrush(Paints[(h & 0x7fffffff) % Paints.Length]); b.Freeze(); return b;
+        }
 
         void OnChanged(Tab t)
         {
