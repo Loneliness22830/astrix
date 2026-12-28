@@ -222,7 +222,7 @@ namespace Lumen
             // приватне вікно
             var p = MainWindow.NewWindow(true); await Task.Delay(700); Shot("private"); await Load(p.Current, B + "secret"); await Task.Delay(1500);
             Check("приватна сторінка відкрилась", p.Current.Title == "Сторінка secret"); Check("рушій справді приватний", p.Current.Core.Profile.IsInPrivateModeEnabled);
-            await Js(p.Current, "document.cookie='a=1'"); Check("cookie не спільні зі звичайним вікном", await Js(x3, "document.cookie") == "\"\"", await Js(x3, "document.cookie"));
+            await Js(p.Current, "document.cookie='private1=1'"); Check("cookie не спільні зі звичайним вікном", !(await Js(x3, "document.cookie")).Contains("private1"), (await Js(x3, "document.cookie")).Contains("private1") ? "перетік" : "чисто");
             p.Close(); await Task.Delay(400); Check("історія без приватних сторінок", !Store.History.Any(h => h.Url.Contains("secret")));
 
             // друга копія програми передає посилання першій
