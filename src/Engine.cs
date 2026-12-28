@@ -1,0 +1,76 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.Web.WebView2.Core;
+
+namespace Lumen
+{
+    static class Engine
+    {
+        static Task<CoreWebView2Environment> _env;
+        public static Task<CoreWebView2Environment> Env() => _env ?? (_env = Create());
+        public static void Reset() => _env = null;
+
+        static Task<CoreWebView2Environment> Create()
+        {
+            // process-per-site: кілька вкладок одного сайту живуть в одному процесі.
+            // Різні сайти лишаються ізольованими, захист рушія не змінюється.
+            var o = new CoreWebView2EnvironmentOptions("--process-per-site") { Language = "uk" };
+            return CoreWebView2Environment.CreateAsync(null, Path.Combine(Store.Dir, "Profile"), o);
+        }
+
+        // Пам'ять, яку програма й усі її процеси рушія тримають лише для себе
+        public static async Task<long> MemoryMb()
+        {
+            var ids = new List<int> { Process.GetCurrentProcess().Id };
+            if (_env != null) try { ids.AddRange((await _env).GetProcessInfos().Select(p => p.ProcessId)); } catch (Exception) { }
+            long sum = 0;
+            foreach (var id in ids) try { using (var p = Process.GetProcessById(id)) sum += p.PrivateMemorySize64; } catch (Exception) { }
+            return sum / 1048576;
+        }
+    }
+
+    static class AdBlock
+    {
+        static string[] _domains;
+        public static string[] Domains
+        {
+            get
+            {
+                if (_domains != null) return _domains;
+                using (var r = new StreamReader(typeof(AdBlock).Assembly.GetManifestResourceStream("blocklist")))
+                    return _domains = r.ReadToEnd().Split('\n').Select(x => x.Trim()).Where(x => x != "" && x[0] != '#').ToArray();
+            }
+        }
+
+        public static bool OnFor(string pageUrl) => Store.Settings.AdBlock && !Store.Settings.AdAllow.Contains(Urls.Host(pageUrl));
+
+        public static void Toggle(string pageUrl)
+        {
+            var h = Urls.Host(pageUrl);
+            if (h == "") return;
+            if (!Store.Settings.AdAllow.Remove(h)) Store.Settings.AdAllow.Add(h);
+            Store.SaveSettings();
+        }
+
+        public static void Attach(CoreWebView2 core, CoreWebView2Environment env, Tab tab)
+        {
+            foreach (var d in Domains)
+            {
+                core.AddWebResourceRequestedFilter("*://" + d + "/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+                core.AddWebResourceRequestedFilter("*://*." + d + "/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+            }
+            core.WebResourceRequested += (s, e) =>
+            {
+                // Якщо людина сама відкрила такий сайт, не заважаємо
+                var host = Urls.Host(tab.Url);
+                if (!OnFor(tab.Url) || Domains.Any(d => host == d || host.EndsWith("." + d))) return;
+                e.Response = env.CreateWebResourceResponse(null, 403, "Blocked", "Access-Control-Allow-Origin: *");
+                tab.Blocked++;
+            };
+        }
+    }
+}

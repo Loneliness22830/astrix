@@ -1,0 +1,15 @@
+bin/
+obj/
+publish/
+publish-test/
+out/
+results/
+# особисті дані ніколи не потрапляють у репозиторій
+Profile/
+*.user
+history.json
+bookmarks.json
+session.json
+settings.json
+downloads.json
+favorites.json

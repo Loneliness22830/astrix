@@ -1,16 +1,50 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: '10.0.x' }
-      - run: dotnet publish Astrix.csproj -c Release -r win-x64 --self-contained -o publish
-      - run: |
-          choco install innosetup -y --no-progress
-          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
-          & $iscc.FullName installer.iss
-      - uses: actions/upload-artifact@v4
-        with: { name: Astrix-Setup, path: out/*.exe, if-no-files-found: error }
+        with: { dotnet-version: '8.0.x' }
+      - name: Збірка
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force results | Out-Null
+          dotnet build src/Lumen.csproj -c Release -o publish 2>&1 | Tee-Object results/build.txt
+          if ($LASTEXITCODE) { exit 1 }
+          Remove-Item src/obj -Recurse -Force
+          dotnet build src/Lumen.csproj -c Release -o publish-test -p:SelfTest=true 2>&1 | Tee-Object results/build-test.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Інсталятор
+        shell: pwsh
+        run: |
+          $find = { Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe","$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1 }
+          $iscc = & $find
+          if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = & $find }
+          $ver = ([xml](Get-Content src/Lumen.csproj)).Project.PropertyGroup[0].Version
+          & $iscc.FullName "/DVer=$ver" installer.iss 2>&1 | Tee-Object results/iscc.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Перевірки
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File tools/ci-test.ps1
+      - name: Випуск
+        if: contains(github.event.head_commit.message, '[release]')
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $ver = ([xml](Get-Content src/Lumen.csproj)).Project.PropertyGroup[0].Version
+          gh release create "v$ver" out/Lumen-Setup.exe --title "Lumen $ver" --notes-file NOTES.md --target $env:GITHUB_SHA
+      - name: Результати
+        if: always()
+        shell: bash
+        run: |
+          cp out/Lumen-Setup.exe results/ 2>/dev/null || true
+          cd results && echo "${{ job.status }} ${{ github.sha }}" > status.txt
+          git init -q -b ci && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm "${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci

@@ -1,0 +1,221 @@
+#if SELFTEST
+// Самоперевірка. У звичайну збірку цей файл не потрапляє.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
+
+namespace Lumen
+{
+    static class SelfTest
+    {
+        static readonly string Out = Environment.GetEnvironmentVariable("LUMEN_OUT") ?? ".";
+        static readonly StringBuilder Log = new StringBuilder(); static int _bad, _shot;
+        static void Say(string s) { Log.AppendLine(s); File.WriteAllText(Path.Combine(Out, "selftest.txt"), Log.ToString()); }
+        static void Check(string name, bool ok, string more = "") { if (!ok) _bad++; Say((ok ? "OK   " : "FAIL ") + name + (more == "" ? "" : "  [" + more + "]")); }
+        static async Task<bool> Until(Func<bool> f, double sec = 15) { var t = Stopwatch.StartNew(); while (t.Elapsed.TotalSeconds < sec) { try { if (f()) return true; } catch (Exception) { } await Task.Delay(50); } return false; }
+        static void Shot(string name)
+        {
+            int w = Native.GetSystemMetrics(0), h = Native.GetSystemMetrics(1);
+            using (var b = new Bitmap(w, h)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); b.Save(Path.Combine(Out, (++_shot).ToString("00") + "-" + name + ".png"), ImageFormat.Png); }
+        }
+        static async Task Key(params byte[] k) { foreach (var x in k) { Native.keybd_event(x, 0, 0, UIntPtr.Zero); await Task.Delay(25); } foreach (var x in k.Reverse()) { Native.keybd_event(x, 0, 2, UIntPtr.Zero); await Task.Delay(25); } await Task.Delay(350); }
+        static async Task Type(string s) { foreach (var c in s.ToUpper()) { byte v = c == '.' ? (byte)0xBE : (byte)c; Native.keybd_event(v, 0, 0, UIntPtr.Zero); Native.keybd_event(v, 0, 2, UIntPtr.Zero); await Task.Delay(40); } await Task.Delay(300); }
+        const byte Ctrl = 0x11, Shift = 0x10, Alt = 0x12, Tb = 0x09, Enter = 0x0D, Esc = 0x1B;
+        static async Task Drag(System.Windows.Point a, params System.Windows.Point[] to)
+        {
+            Native.SetCursorPos((int)a.X, (int)a.Y); await Task.Delay(150);
+            Native.mouse_event(2, 0, 0, 0, UIntPtr.Zero); await Task.Delay(100);
+            var p = a;
+            foreach (var q in to) { for (int i = 1; i <= 20; i++) { Native.SetCursorPos((int)(p.X + (q.X - p.X) * i / 20), (int)(p.Y + (q.Y - p.Y) * i / 20)); await Task.Delay(16); } p = q; await Task.Delay(400); }
+            Native.mouse_event(4, 0, 0, 0, UIntPtr.Zero); await Task.Delay(500);
+        }
+        static System.Windows.Point Mid(Tab t) { var v = t.Window.Strip.Of(t); return v.PointToScreen(new System.Windows.Point(Math.Min(60, v.ActualWidth / 2), 17)); }
+        static async Task Click(UIElement e) { var p = e.PointToScreen(new System.Windows.Point(e.RenderSize.Width / 2, e.RenderSize.Height / 2)); Native.SetCursorPos((int)p.X, (int)p.Y); await Task.Delay(120); Native.mouse_event(2, 0, 0, 0, UIntPtr.Zero); Native.mouse_event(4, 0, 0, 0, UIntPtr.Zero); await Task.Delay(500); }
+
+        const string B = "http://localhost:8377/";
+        static void Serve()
+        {
+            var l = new HttpListener(); l.Prefixes.Add(B); l.Start();
+            Task.Run(async () =>
+            {
+                while (true)
+                {
+                    var c = await l.GetContextAsync();
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            var p = c.Request.Url.AbsolutePath; var r = c.Response;
+                            if (p == "/file.bin")
+                            {
+                                r.ContentType = "application/octet-stream"; r.AddHeader("Content-Disposition", "attachment; filename=lumen-test.bin"); r.ContentLength64 = 6000000;
+                                var buf = new byte[200000]; for (int i = 0; i < 30; i++) { await r.OutputStream.WriteAsync(buf, 0, buf.Length); await Task.Delay(90); }
+                                r.Close(); return;
+                            }
+                            string body = p == "/long" ? "<title>Довга</title><body style='height:9000px'>початок" + string.Concat(Enumerable.Repeat("<p>лампа світло лампа</p>", 20))
+                                : p == "/form" ? "<title>Форма</title><textarea id=t></textarea>"
+                                : p == "/ads" ? "<title>Реклама</title><script>window.ad='wait'</script><script src='https://www.googletagmanager.com/gtag/js?id=G-1' onload=\"ad='loaded'\" onerror=\"ad='blocked'\"></script>"
+                                : p == "/popup" ? "<title>Батько</title><a id=a target=_blank rel=opener href=/child>x</a><button id=b onclick=\"window.k=window.open('/child','','width=400,height=300')\">відкрити</button>"
+                                : p == "/child" ? "<title>Дитина</title><script>document.title=window.opener?'Дитина з батьком':'Дитина сама'</script>"
+                                : "<title>Сторінка " + p.Trim('/') + "</title><h1>" + p + "</h1><script>window.mark=0</script>";
+                            var b = Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8>" + body); r.ContentType = "text/html; charset=utf-8"; r.OutputStream.Write(b, 0, b.Length); r.Close();
+                        }
+                        catch (Exception) { }
+                    });
+                }
+            });
+        }
+        static async Task<string> Js(Tab t, string s) { var x = t.Core.ExecuteScriptAsync(s); return await Task.WhenAny(x, Task.Delay(8000)) == x ? x.Result : "timeout"; }
+        static async Task Load(Tab t, string u) { t.Navigate(u); await Until(() => t.Core != null && !t.Loading && t.Core.Source.StartsWith(u.TrimEnd('/')), 30); await Task.Delay(200); }
+
+        public static async void Run()
+        {
+            try { await All(); } catch (Exception ex) { Check("без збоїв", false, ex.ToString()); }
+            Say("ПІДСУМОК: помилок " + _bad);
+            App.Quit();
+        }
+
+        static async Task All()
+        {
+            var stage = Environment.GetEnvironmentVariable("LUMEN_STAGE") ?? "1";
+            var w = MainWindow.All[0];
+            await Until(() => w.IsLoaded && w.IsActive, 5); w.Activate(); Native.SetForegroundWindow(w.Handle);
+            Say("Вікно показано через " + App.Clock.ElapsedMilliseconds + " мс після запуску");
+            await Task.Delay(1500);
+            if (stage == "2")
+            {
+                Check("після перезапуску ті самі вікна", MainWindow.All.Count == 1, MainWindow.All.Count.ToString());
+                Check("після перезапуску ті самі вкладки", string.Join("|", w.Tabs.Select(t => t.Url)) == File.ReadAllText(Path.Combine(Out, "expect.txt")), string.Join("|", w.Tabs.Select(t => t.Url)));
+                Check("закріплена лишилася закріпленою", w.Tabs[0].Pinned);
+                Check("неактивні вкладки не завантажено", w.Tabs.Count(t => t.View != null) <= 1);
+                Check("історія на місці", Store.History.Count > 3, Store.History.Count.ToString());
+                Check("закладка на місці", Store.Bookmarks.Count == 1);
+                Check("приватна сторінка не потрапила в історію", !Store.History.Any(h => h.Url.Contains("secret")) && !File.ReadAllText(Path.Combine(Store.Dir, "session.json")).Contains("secret"));
+                Shot("restored"); return;
+            }
+            Serve();
+            Shot("newtab");
+            Check("нова вкладка не запускає рушій", w.Current.View == null);
+            Check("курсор стоїть в адресному рядку", w.Address.IsKeyboardFocused);
+
+            // адреси
+            foreach (var (t, u) in new[] { ("youtube.com", "https://youtube.com"), ("що таке кіт", Urls.Search("що таке кіт")), ("localhost:80/a", "http://localhost:80/a"), ("рада.укр/х", "https://рада.укр/х"), ("3.14", Urls.Search("3.14")), ("node.js", "https://node.js"), ("192.168.0.1", "http://192.168.0.1"), ("a@b.com", Urls.Search("a@b.com")), ("javascript:alert(1)", Urls.Search("javascript:alert(1)")) })
+                Check("адреса «" + t + "»", Urls.Parse(t) == u, Urls.Parse(t));
+
+            // набір з клавіатури й підказки
+            await Type("you"); Check("дописує youtube.com", w.Address.Text == "youtube.com", w.Address.Text); Check("підказки відкрито", w.SuggestPopup.IsOpen); Shot("suggest");
+            await Key(Esc); await Key(Esc);
+
+            var a = w.Current;
+            await Load(a, B + "a"); Check("сторінка відкрилась", a.Title == "Сторінка a", a.Title);
+            await Load(a, B + "b");
+            a.Back(); await Until(() => a.Title == "Сторінка a"); Check("назад", a.Title == "Сторінка a", a.Title);
+            a.Back(); await Task.Delay(300); Check("назад до нової вкладки", a.Internal);
+            a.Forward(); await Task.Delay(500); Check("вперед із нової вкладки", a.Title == "Сторінка a", a.Title);
+            a.Forward(); await Until(() => a.Title == "Сторінка b"); Check("вперед", a.Title == "Сторінка b");
+
+            // клавіші, коли фокус усередині сторінки
+            a.View.Focus(); await Task.Delay(400);
+            await Key(Ctrl, (byte)'T'); Check("Ctrl+T зі сторінки", w.Tabs.Count == 2, w.Tabs.Count.ToString());
+            await Key(Ctrl, (byte)'W'); Check("Ctrl+W", w.Tabs.Count == 1);
+            await Key(Ctrl, (byte)'T'); await Load(w.Current, B + "c"); await Key(Ctrl, (byte)'W');
+            await Key(Ctrl, Shift, (byte)'T'); await Until(() => w.Current.Url == B + "c"); Check("Ctrl+Shift+T повертає закриту", w.Tabs.Count == 2 && w.Current.Url == B + "c", w.Current.Url);
+            await Until(() => !w.Current.Loading); w.Current.View?.Focus(); await Task.Delay(300);
+            var was = w.Current; await Key(Ctrl, Tb); Check("Ctrl+Tab", w.Current != was);
+            await Key(Ctrl, (byte)'L'); Check("Ctrl+L", w.Address.IsKeyboardFocused);
+            await Key(Ctrl, (byte)'D'); Check("Ctrl+D додає закладку", Store.Bookmarks.Count == 1);
+            w.Current.View.Focus(); await Task.Delay(200);
+            await Key(0x7A); Check("F11 на весь екран", w.IsFull); await Task.Delay(400); Shot("full"); await Key(0x7A); Check("F11 назад", !w.IsFull);
+            await Js(w.Current, "window.mark=5"); w.Current.View.Focus(); await Task.Delay(200); await Key(0x74); await Task.Delay(900); Check("F5 оновлює", await Js(w.Current, "window.mark") == "0");
+            w.Zoom(1); await Task.Delay(300); Check("масштаб", Math.Abs(w.Current.View.ZoomFactor - 1.1) < .01 && w.ZoomBtn.IsVisible); w.Zoom(0);
+
+            // пошук на сторінці
+            await Load(w.Current, B + "long"); w.Current.View.Focus(); await Task.Delay(300);
+            await Key(Ctrl, (byte)'F'); Check("Ctrl+F відкриває пошук", w.FindBar.IsVisible && w.FindText.IsKeyboardFocused);
+            w.FindText.Text = "лампа"; await Until(() => w.FindCount.Text.Contains("40"), 6); Check("пошук рахує збіги", w.FindCount.Text.Contains("40"), w.FindCount.Text); Shot("find");
+            await Key(Esc); Check("Esc закриває пошук", !w.FindBar.IsVisible);
+
+            // сон
+            var lng = w.Current; await Js(lng, "scrollTo(0,3000)"); await Task.Delay(200);
+            var other = w.OpenTab(Urls.NewTab, true); await Task.Delay(300);
+            Check("вкладка засинає", await lng.Sleep() && lng.View == null && lng.Asleep);
+            w.Select(lng); await Until(() => !lng.Loading && lng.Core != null); await Task.Delay(900);
+            Check("прокинулась на тому ж місці", (await Js(lng, "scrollY")).StartsWith("3000"), await Js(lng, "scrollY"));
+            Check("після сну «назад» працює", lng.CanBack); lng.Back(); await Until(() => lng.Title.StartsWith("Сторінка")); Check("«назад» після сну веде куди треба", lng.Title == "Сторінка b" || lng.Title == "Сторінка c", lng.Title);
+            await Load(lng, B + "form"); await Js(lng, "t.value='чернетка'"); w.Select(other); Check("недописаний текст не дає заснути", !await lng.Sleep()); 
+
+            // реклама
+            await Load(other, B + "ads"); await Task.Delay(1200); Check("трекер заблоковано", await Js(other, "ad") == "\"blocked\"" && other.Blocked > 0, await Js(other, "ad") + " " + other.Blocked);
+            Store.Settings.AdAllow.Add("localhost"); await Load(other, B + "ads"); await Until(() => false, 2); Check("вимикач для сайту діє", await Js(other, "ad") == "\"loaded\"", await Js(other, "ad")); Store.Settings.AdAllow.Clear();
+
+            // нові вікна зі сторінок
+            await Load(other, B + "popup"); int n0 = w.Tabs.Count;
+            await Js(other, "b.click()"); await Task.Delay(700); Check("спливне вікно без кліку зупинено", w.Tabs.Count == n0 && w.Notice.IsVisible); 
+            var pb = other.View.PointToScreen(new System.Windows.Point(60 , 20)); Native.SetCursorPos((int)pb.X, (int)pb.Y); await Task.Delay(100); Native.mouse_event(2, 0, 0, 0, UIntPtr.Zero); Native.mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+            await Until(() => w.Tabs.Count == n0 + 1 && w.Current.Title.StartsWith("Дитина"), 6); Check("вікно за кліком відкрилось і бачить батька", w.Current.Title == "Дитина з батьком", w.Current.Title);
+            Shot("popup"); if (w.Current != other) w.CloseTab(w.Current);
+            Check("після закриття повертає до батьківської", w.Current == other);
+
+            // завантаження
+            await Load(other, B + "a"); w.Activate(); other.Navigate(B + "file.bin"); await Until(() => Downloads.Normal.Count > 0 && Downloads.Normal[0].Percent > 25, 10);
+            Shot("download"); var d = Downloads.Normal.FirstOrDefault(); Check("завантаження показує прогрес", d != null && d.Percent > 5 && d.Percent < 100, d?.Info);
+            d?.TogglePause(); await Task.Delay(500); Check("пауза", d?.State == "pause", d?.State); d?.TogglePause();
+            await Until(() => d.Done, 15); Check("файл завантажено", d != null && d.Done && File.Exists(d.Path) && new FileInfo(d.Path).Length == 6000000, d?.State + " " + d?.Path);
+            Check("вкладка лишилась на сторінці", other.Url == B + "a", other.Url); w.Panel.IsOpen = false;
+
+            // закріплення і перетягування
+            w.Pin(other, true); await Task.Delay(300); Check("закріплено й стоїть першою", w.Tabs[0] == other && other.Pinned);
+            var x1 = w.OpenTab(B + "x1", true); var x2 = w.OpenTab(B + "x2", true); var x3 = w.OpenTab(B + "x3", true); await Until(() => !x3.Loading && !x2.Loading && !x1.Loading); await Task.Delay(500);
+            var from = Mid(x3); await Drag(from, new System.Windows.Point(Mid(x1).X, from.Y)); Check("перетягнуто всередині смуги", w.Tabs.IndexOf(x3) == w.Tabs.IndexOf(x1) - 1, string.Join(",", w.Tabs.Select(t => t.Title)));
+            Shot("tabs");
+            await Js(x3, "window.mark=77"); from = Mid(x3);
+            await Drag(from, new System.Windows.Point(from.X + 60, from.Y + 220)); Check("вкладку відірвано в окреме вікно", MainWindow.All.Count == 2 && x3.Window != w, MainWindow.All.Count.ToString());
+            await Task.Delay(500); Check("сторінка при цьому не перезавантажилась", await Js(x3, "window.mark") == "77", await Js(x3, "window.mark")); Shot("torn");
+            var back = Mid(x3); var into = Mid(x2); await Drag(back, new System.Windows.Point(back.X, back.Y + 30), new System.Windows.Point(into.X, into.Y));
+            Check("вкладку повернуто назад", MainWindow.All.Count == 1 && x3.Window == w && w.Tabs.Contains(x3), MainWindow.All.Count + " " + w.Tabs.Count);
+            Check("і вона жива", await Js(x3, "window.mark") == "77"); await Task.Delay(400); Shot("merged");
+
+            // сторінки
+            w.OpenPage(Urls.History); await Task.Delay(500); Shot("history"); w.OpenPage(Urls.Bookmarks); await Task.Delay(400); Shot("bookmarks"); w.OpenPage(Urls.Downloads); await Task.Delay(400); Shot("downloads"); w.OpenPage(Urls.Settings); await Task.Delay(500); Shot("settings");
+            await w.MainMenu(); await Task.Delay(500); Shot("menu"); await Key(Esc);
+            Store.Settings.Theme = "light"; App.ApplyTheme(); await Task.Delay(400); Shot("light-settings"); var nt = w.OpenTab(Urls.NewTab, true); await Task.Delay(500); Shot("light-newtab"); Store.Settings.Theme = "dark"; App.ApplyTheme(); w.CloseTab(nt);
+            foreach (var u in new[] { Urls.History, Urls.Bookmarks, Urls.Downloads, Urls.Settings }) { var t = w.Tabs.FirstOrDefault(z => z.Url == u); if (t != null) w.CloseTab(t); }
+
+            // приватне вікно
+            var p = MainWindow.NewWindow(true); await Task.Delay(700); Shot("private"); await Load(p.Current, B + "secret"); await Task.Delay(1500);
+            Check("приватна сторінка відкрилась", p.Current.Title == "Сторінка secret"); Check("рушій справді приватний", p.Current.Core.Profile.IsInPrivateModeEnabled);
+            await Js(p.Current, "document.cookie='a=1'"); Check("cookie не спільні зі звичайним вікном", await Js(x3, "document.cookie") == "\"\"", await Js(x3, "document.cookie"));
+            p.Close(); await Task.Delay(400); Check("історія без приватних сторінок", !Store.History.Any(h => h.Url.Contains("secret")));
+
+            // друга копія програми передає посилання першій
+            int c0 = w.Tabs.Count; Process.Start(new ProcessStartInfo(typeof(App).Assembly.Location, B + "link") { UseShellExecute = false }); await Until(() => w.Tabs.Count == c0 + 1, 12); Check("посилання з іншої програми відкривається тут", w.Tabs.Count == c0 + 1 && w.Current.Url == B + "link", w.Current.Url);
+
+            // справжні сайти
+            if (Environment.GetEnvironmentVariable("LUMEN_SITES") != null)
+            {
+                foreach (var t in w.Tabs.ToList()) if (w.Tabs.Count > 1) w.CloseTab(t, false);
+                var one = w.Current; if (one.Pinned) w.Pin(one, false);
+                var sites = new[] { "https://www.google.com/search?q=lumen", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://web.telegram.org/k/", "https://www.tiktok.com/explore" };
+                var tabs = new List<Tab>(); bool first = true;
+                foreach (var u in sites) { var sw = Stopwatch.StartNew(); var t = first ? one : w.OpenTab(Urls.NewTab, true); first = false; tabs.Add(t); await Load(t, u); Say("     " + Urls.Host(u) + ": завантажено за " + sw.ElapsedMilliseconds + " мс, назва «" + t.Title + "»"); await Task.Delay(6000); Shot("site-" + Urls.Host(u)); }
+                await Task.Delay(8000); Say("     Пам'ять, 4 сайти відкрито: " + await Engine.MemoryMb() + " МБ");
+                foreach (var t in tabs) if (!t.Selected) await t.Sleep(true); await Task.Delay(8000); Say("     Пам'ять, 3 із 4 сплять: " + await Engine.MemoryMb() + " МБ"); Shot("asleep");
+                foreach (var t in tabs.Skip(1)) w.CloseTab(t, false);
+                w.Select(one); one.Navigate(B + "a"); await Task.Delay(1500);
+                var y1 = w.OpenTab(B + "y1", true); w.OpenTab(B + "y2", true); await Task.Delay(1500); w.Pin(y1, true);
+            }
+            await Task.Delay(1500);
+            File.WriteAllText(Path.Combine(Out, "expect.txt"), string.Join("|", w.Tabs.Select(t => t.Url)));
+        }
+    }
+}
+#endif

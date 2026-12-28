@@ -1,0 +1,85 @@
+<Window x:Class="Lumen.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="clr-namespace:Lumen"
+        Title="Lumen" Width="1240" Height="800" MinWidth="520" MinHeight="360" Icon="assets/lumen.ico"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}" FontFamily="{StaticResource TextFont}" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
+  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="42" GlassFrameThickness="1" ResizeBorderThickness="6" CornerRadius="0" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
+  <Grid x:Name="Root" Background="{DynamicResource Bg}">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <Border x:Name="Glow" Grid.RowSpan="2" IsHitTestVisible="False" Height="120" VerticalAlignment="Top"/>
+    <StackPanel x:Name="Bars">
+      <DockPanel x:Name="TitleRow" Height="42" Background="Transparent">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="10,3,4,0">
+          <Border x:Name="PrivateBadge" Visibility="Collapsed" CornerRadius="9" Background="{DynamicResource Surface}" Padding="11,0,12,0" Height="28" Margin="0,2,8,0"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="&#xE727;" FontFamily="{StaticResource IconFont}" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,1,8,0"/><TextBlock Text="Приватне" FontSize="12.5"/></StackPanel></Border>
+          <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Min_Click" ToolTip="Згорнути"/>
+          <Button x:Name="MaxBtn" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Max_Click" ToolTip="Розгорнути"/>
+          <Button Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="Закрити"/>
+        </StackPanel>
+        <l:TabStrip x:Name="Strip" Margin="8,0,0,0"/>
+      </DockPanel>
+      <Border Background="{DynamicResource Surface}" CornerRadius="12" Margin="4,0,4,4" x:Name="ToolCard">
+        <StackPanel>
+          <DockPanel Margin="6,5,6,5">
+            <Button x:Name="BackBtn" Style="{StaticResource IconButton}" Content="&#xE72B;" Click="Back_Click" ToolTip="Назад (Alt+←)"/>
+            <Button x:Name="FwdBtn" Style="{StaticResource IconButton}" Content="&#xE72A;" Click="Fwd_Click" ToolTip="Вперед (Alt+→)"/>
+            <Button x:Name="ReloadBtn" Style="{StaticResource IconButton}" Content="&#xE72C;" Click="Reload_Click" ToolTip="Оновити (F5)"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button x:Name="UpdateBtn" Visibility="Collapsed" Style="{StaticResource Primary}" Content="Оновити" Margin="4,0,6,0" Click="Update_Click"/>
+              <Button x:Name="DownBtn" Style="{StaticResource IconButton}" Click="Down_Click" ToolTip="Завантаження (Ctrl+J)" Visibility="Collapsed">
+                <Grid><TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}"/><Ellipse x:Name="DownDot" Width="7" Height="7" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-4,0" Visibility="Collapsed"/></Grid></Button>
+              <Button x:Name="MenuBtn" Style="{StaticResource IconButton}" Content="&#xE700;" Click="Menu_Click" ToolTip="Меню"/>
+            </StackPanel>
+            <Grid Margin="6,0" x:Name="AddressBox">
+              <Border x:Name="AddressGlow" CornerRadius="12" Background="{DynamicResource Accent}" Opacity="0"><Border.Effect><BlurEffect Radius="14"/></Border.Effect></Border>
+              <Border x:Name="AddressCard" CornerRadius="11" Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Height="36">
+                <DockPanel>
+                  <TextBlock x:Name="LockIcon" DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="13,0,3,0"/>
+                  <TextBlock x:Name="LockText" DockPanel.Dock="Left" FontSize="12.5" Foreground="{DynamicResource Danger}" VerticalAlignment="Center" Margin="4,0,6,1" Visibility="Collapsed" Text="Незахищено"/>
+                  <Button x:Name="StarBtn" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="32" Height="28" Margin="0,0,3,0" Click="Star_Click" ToolTip="Додати в закладки (Ctrl+D)"/>
+                  <Button x:Name="ShieldBtn" DockPanel.Dock="Right" Style="{StaticResource BaseButton}" Height="28" Padding="8,0" Click="Shield_Click">
+                    <StackPanel Orientation="Horizontal"><TextBlock x:Name="ShieldIcon" Text="&#xEA18;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/><TextBlock x:Name="ShieldCount" FontSize="12" Margin="5,0,0,1" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/></StackPanel></Button>
+                  <Button x:Name="ZoomBtn" DockPanel.Dock="Right" Style="{StaticResource BaseButton}" Height="28" Padding="8,0,8,1" FontSize="12.5" Click="Zoom_Click" ToolTip="Повернути звичайний масштаб (Ctrl+0)" Visibility="Collapsed"/>
+                  <Grid>
+                    <TextBlock x:Name="AddressHint" Text="Шукайте в Google або введіть адресу" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="9,0,0,1" IsHitTestVisible="False"/>
+                    <TextBox x:Name="Address" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}" CaretBrush="{DynamicResource Accent}" SelectionBrush="{DynamicResource Accent}" VerticalContentAlignment="Center" Padding="5,0,0,1" MaxLines="1"
+                             TextChanged="Address_TextChanged" PreviewKeyDown="Address_PreviewKeyDown" GotKeyboardFocus="Address_Focus" LostKeyboardFocus="Address_Blur" PreviewMouseLeftButtonDown="Address_Down"/>
+                  </Grid>
+                </DockPanel>
+              </Border>
+            </Grid>
+          </DockPanel>
+          <WrapPanel x:Name="Bar" Margin="8,0,8,5" MaxHeight="30" ClipToBounds="True"/>
+          <DockPanel x:Name="FindBar" Margin="8,0,8,7" Visibility="Collapsed">
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" FontSize="12" Content="&#xE711;" Click="FindClose_Click" ToolTip="Закрити (Esc)"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" FontSize="12" Content="&#xE70D;" Click="FindNext_Click" ToolTip="Далі (Enter)"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" FontSize="12" Content="&#xE70E;" Click="FindPrev_Click" ToolTip="Назад (Shift+Enter)"/>
+            <TextBlock x:Name="FindCount" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0" Foreground="{DynamicResource Muted}" FontSize="13"/>
+            <TextBox x:Name="FindText" Style="{StaticResource Input}" Height="34" Tag="Знайти на сторінці" TextChanged="Find_TextChanged" PreviewKeyDown="Find_PreviewKeyDown"/>
+          </DockPanel>
+          <DockPanel x:Name="Notice" Margin="14,0,8,7" Visibility="Collapsed">
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" FontSize="12" Content="&#xE711;" Click="NoticeClose_Click" ToolTip="Сховати"/>
+            <Button x:Name="NoticeBtn" DockPanel.Dock="Right" Style="{StaticResource Soft}" Click="Notice_Click" Margin="8,0"/>
+            <TextBlock x:Name="NoticeText" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13.5"/>
+          </DockPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+    <Grid x:Name="Stage" Grid.Row="1" Margin="4,0,4,4">
+      <Border x:Name="PageHost" CornerRadius="12"/>
+      <Grid x:Name="Views"/>
+    </Grid>
+
+    <Popup x:Name="SuggestPopup" PlacementTarget="{Binding ElementName=AddressBox}" Placement="Bottom" VerticalOffset="-2" HorizontalOffset="-12" AllowsTransparency="True" PopupAnimation="Fade">
+      <Grid Width="{Binding ActualWidth, ElementName=AddressBox}" Margin="12,6,12,20"><Border CornerRadius="12" Background="{DynamicResource Card}"><Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.4" Direction="270"/></Border.Effect></Border>
+        <Border CornerRadius="12" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="5">
+          <ListBox x:Name="SuggestList" Style="{StaticResource List}" PreviewMouseLeftButtonUp="Suggest_Click">
+            <ListBox.ItemTemplate><DataTemplate><DockPanel>
+              <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" Foreground="{DynamicResource Muted}" Width="28" VerticalAlignment="Center"/>
+              <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding Title, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding Sub, Mode=OneWay}" Foreground="{DynamicResource Accent}" FontSize="12.5"/></TextBlock></DockPanel></DataTemplate></ListBox.ItemTemplate>
+          </ListBox></Border></Grid>
+    </Popup>
+    <Popup x:Name="Panel" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
+      <Grid Margin="16,4,16,22"><Border CornerRadius="14" Background="{DynamicResource Card}"><Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.4" Direction="270"/></Border.Effect></Border>
+        <Border x:Name="PanelBody" CornerRadius="14" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="18" Width="380" Focusable="True" FocusVisualStyle="{x:Null}"/></Grid>
+    </Popup>
+  </Grid>
+</Window>
