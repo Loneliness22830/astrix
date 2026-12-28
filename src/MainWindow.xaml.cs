@@ -40,7 +40,7 @@ namespace Lumen
         {
             Private = isPrivate;
             InitializeComponent();
-            Shelf.Owner = this;
+            Shelf.Owner = this; Root.Focusable = true; Root.FocusVisualStyle = null;
             ApplyTheme();
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             if (Private) { PrivateBadge.Visibility = Visibility.Visible; Title = "Lumen: приватне вікно"; }
@@ -281,7 +281,12 @@ namespace Lumen
             v.SizeChanged += (s, e) => { if (Window.GetWindow(v) is MainWindow w) w.Round(v); };
             Views.Children.Add(v);
         }
-        public void RemoveView(WebView2 v) => Views.Children.Remove(v);
+        public void RemoveView(WebView2 v)
+        {
+            // Клавіші не мають губитися, поки фокус переходить від закритої сторінки до наступної
+            if (v.IsKeyboardFocusWithin && IsActive) { Root.Focus(); FocusTab(); }
+            Views.Children.Remove(v);
+        }
 
         public void CloseTab(Tab t, bool remember = true)
         {
@@ -682,7 +687,7 @@ namespace Lumen
         {
             PanelBody.Child = body; PanelBody.Width = width;
             Panel.PlacementTarget = target;
-            bool side = Side.IsAncestorOf(target); Panel.Placement = side && target != MenuBtn ? PlacementMode.Top : PlacementMode.Bottom; Panel.HorizontalOffset = target == MenuBtn || target == ProfileBtn && Mode != "right" || side && Mode == "left" ? -30 : -width + 40; Panel.IsOpen = true;
+            bool side = Side.IsAncestorOf(target); Panel.Placement = side && target != MenuBtn ? PlacementMode.Top : PlacementMode.Bottom; Panel.HorizontalOffset = target == ProfileBtn && Mode != "right" ? -14 : target == MenuBtn || side && Mode == "left" ? -30 : -width + 40; Panel.IsOpen = true;
             PanelBody.Focus(); Keyboard.Focus(PanelBody);
         }
         void Toggle(UIElement target, Func<UIElement> make, double width = 380) { if (Panel.IsOpen && Panel.PlacementTarget == target) Panel.IsOpen = false; else ShowPanel(target, make(), width); }

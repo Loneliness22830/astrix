@@ -148,7 +148,7 @@ namespace Lumen
             await Type("hist"); await Key(Esc); await Task.Delay(300); await Key(Ctrl, 0x20); await Task.Delay(500); Palette.Now.Box.Input.Text = "темн"; await Task.Delay(300); Check("знаходить дію за назвою", Palette.Now.Box.List.Items.OfType<OmniItem>().Any(x => x.Title.Contains("тема")) || Theme.Dark); await Key(Esc); await Task.Delay(300);
             w.OpenPalette(); await Task.Delay(500); Palette.Now.Box.Input.Text = "localhost:8377/a"; await Task.Delay(200); await Key(Enter); await Until(() => w.Tabs.Count == tc + 1 && w.Current.Title == "Сторінка a", 8); Check("Enter відкриває сайт у новій вкладці", w.Tabs.Count == tc + 1 && w.Current.Url == B + "a", w.Tabs.Count + " " + w.Current.Url); w.CloseTab(w.Current);
             await Until(() => w.Current.View != null && !w.Current.Loading);
-            await Key(Ctrl, (byte)'D'); Check("Ctrl+D додає закладку", Store.Bookmarks.Count == 1);
+            await Task.Delay(150); await Key(Ctrl, (byte)'D'); Check("Ctrl+D додає закладку", Store.Bookmarks.Count == 1, Store.Bookmarks.Count + " " + w.Current.Url + " " + System.Windows.Input.Keyboard.FocusedElement);
             w.Current.View.Focus(); await Task.Delay(200);
             await Key(0x7A); Check("F11 на весь екран", w.IsFull); await Task.Delay(400); Shot("full"); await Key(0x7A); Check("F11 назад", !w.IsFull);
             await Js(w.Current, "window.mark=5"); w.Current.View.Focus(); await Task.Delay(200); await Key(0x74); await Task.Delay(900); Check("F5 оновлює", await Js(w.Current, "window.mark") == "0");
@@ -234,6 +234,7 @@ namespace Lumen
             w.CloseTab(w.Current, false); w.CloseTab(fr, false);
 
             // профілі
+            var gl = w.OpenTab("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fwww.google.com%2F", true); await Until(() => !gl.Loading && gl.Core != null, 20); await Task.Delay(3000); Shot("google-login"); Say("     вхід у Google: " + gl.Title + " " + Urls.Host(gl.Url)); w.CloseTab(gl, false);
             var gt = w.OpenTab(B + "google", true); await Until(() => gt.Title == "Google" && !gt.Loading); await Profiles.Notice(gt.Core); Check("чужій сторінці про акаунт не віримо", Profiles.Me.Google == null, Profiles.Me.Google ?? "");
             await Profiles.Notice(gt.Core, true); await Task.Delay(300); Check("ім'я з акаунта Google", Profiles.Me.Google == "test@example.com" && Profiles.Shown(Profiles.Me) == "Тест Тестенко", Profiles.Me.Google + " / " + Profiles.Me.GoogleName);
             w.Profile_Click(null, null); await Task.Delay(500); Shot("profile"); w.Panel.IsOpen = false;
