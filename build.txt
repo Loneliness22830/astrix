@@ -1,0 +1,9 @@
+  Determining projects to restore...
+  Restored D:\a\astrix\astrix\src\Lumen.csproj (in 1.77 sec).
+  Lumen -> D:\a\astrix\astrix\publish\Lumen.exe
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:11.91
