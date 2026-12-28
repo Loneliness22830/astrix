@@ -44,7 +44,7 @@ namespace Lumen
         const string B = "http://localhost:8377/";
         static void Serve()
         {
-            var l = new HttpListener(); l.Prefixes.Add(B); l.Start();
+            var l = new HttpListener(); l.Prefixes.Add(B); l.Prefixes.Add("http://127.0.0.1:8377/"); l.Start();
             Task.Run(async () =>
             {
                 while (true)
@@ -67,6 +67,7 @@ namespace Lumen
                                 : p == "/ads" ? "<title>Реклама</title><script>window.ad='wait'</script><script src='https://static.criteo.net/js/ld/ld.js' onload=\"ad='loaded'\" onerror=\"ad='blocked'\"></script>"
                                 : p == "/popup" ? "<title>Батько</title><a id=a target=_blank rel=opener href=/child>x</a><button id=b onclick=\"window.k=window.open('/child','','width=400,height=300')\">відкрити</button>"
                                 : p == "/film" ? "<title>Фільм</title><video id=v muted style='width:100%'></video><script>window.st='...';(async()=>{const m=new MediaSource();v.src=URL.createObjectURL(m);await new Promise(r=>m.onsourceopen=r);const b=m.addSourceBuffer('video/mp4; codecs=\"avc1.64001f\"');const d=await(await fetch('/seg.mp4')).arrayBuffer();const go=()=>new Promise((r,j)=>{b.onupdateend=r;b.onerror=j;b.appendBuffer(d)});let n=0;try{for(;n<260;n++){b.timestampOffset=n*2;await go();if(n==2)v.play()}st='додано '+n}catch(e){st='межа після '+n+' ('+e.name+')'}})()</script>"
+                                : p == "/frames" ? "<title>Із програвачем</title><h1>кіно</h1><iframe src='http://127.0.0.1:8377/a'></iframe><iframe src='http://127.0.0.1:8377/b'></iframe>"
                                 : p == "/auto" ? "<title>Сама</title><script>setTimeout(()=>window.open('/child'),300)</script>"
                                 : p == "/child" ? "<title>Дитина</title><script>document.title=window.opener?'Дитина з батьком':'Дитина сама'</script>"
                                 : "<title>Сторінка " + p.Trim('/') + "</title><h1>" + p + "</h1><script>window.mark=0</script>";
@@ -218,6 +219,16 @@ namespace Lumen
             await w.MainMenu(); await Task.Delay(500); Shot("menu"); await Key(Esc);
             Store.Settings.Theme = "light"; App.ApplyTheme(); await Task.Delay(400); Shot("light-settings"); var nt = w.OpenTab(Urls.NewTab, true); await Task.Delay(500); Shot("light-newtab"); Store.Settings.Theme = "dark"; App.ApplyTheme(); w.CloseTab(nt);
             foreach (var u in new[] { Urls.History, Urls.Bookmarks, Urls.Downloads, Urls.Settings }) { var t = w.Tabs.FirstOrDefault(z => z.Url == u); if (t != null) w.CloseTab(t); }
+
+            // навантаження
+            foreach (var t in w.Tabs.Where(z => z != x3).ToList()) w.CloseTab(t, false);
+            var fr = w.OpenTab(B + "frames", true); await Until(() => fr.Title == "Із програвачем" && !fr.Loading); await Task.Delay(1500);
+            int parts = (await Engine.Processes()).Count(z => z.ProcessInfo.Kind == Microsoft.Web.WebView2.Core.CoreWebView2ProcessKind.Renderer && Engine.Owners(z, new List<Tab> { fr }).Count > 0);
+            await w.Weigh(); double c0 = Native.Cpu(Process.GetCurrentProcess().Id); await Task.Delay(6000); double idle = (Native.Cpu(Process.GetCurrentProcess().Id) - c0) / 6000 / Environment.ProcessorCount * 100;
+            Check("вікно в спокої не вантажить процесор", idle < 1.5, idle.ToString("0.00") + "%");
+            w.OpenPage(Urls.Load); await Task.Delay(5000); var lp = (LoadPage)w.PageHost.Child; Check("одна вкладка, один рядок", lp.Rows.Count(z => z == "Із програвачем") == 1, "процесів у вкладки: " + parts + "; " + string.Join(" | ", lp.Rows)); Shot("load-one");
+            c0 = Native.Cpu(Process.GetCurrentProcess().Id); await Task.Delay(6000); Say("     процесор вікна на сторінці навантаження: " + ((Native.Cpu(Process.GetCurrentProcess().Id) - c0) / 6000 / Environment.ProcessorCount * 100).ToString("0.00") + "%");
+            w.CloseTab(w.Current, false); w.CloseTab(fr, false);
 
             // приватне вікно
             var p = MainWindow.NewWindow(true); await Task.Delay(700); Shot("private"); await Load(p.Current, B + "secret"); await Task.Delay(1500);

@@ -17,22 +17,24 @@ namespace Lumen
         readonly StackPanel _l = new StackPanel { Margin = new Thickness(0, 0, 8, 30) };
         readonly TextBlock _mem = Ui.Text("", 30, true), _cpu = Ui.Text("", 30, true);
         readonly DispatcherTimer _t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        readonly TextBlock _watch = Ui.Note("");
+        public List<string> Rows = new List<string>();
         Dictionary<int, double> _last = new Dictionary<int, double>(); readonly Stopwatch _clock = Stopwatch.StartNew(); bool _busy;
 
         public LoadPage(MainWindow w) : base(w, "Навантаження")
         {
             Side(Ui.Button("Приспати інші вкладки", "Soft", w.SleepOthers));
             var top = new Grid { Margin = new Thickness(0, 0, 8, 12) }; top.ColumnDefinitions.Add(new ColumnDefinition()); top.ColumnDefinitions.Add(new ColumnDefinition());
-            Big(top, 0, _mem, "Пам'ять Lumen разом із рушієм"); Big(top, 1, _cpu, "Процесор");
+            Big(top, 0, _mem, _watch); Big(top, 1, _cpu, Ui.Note("Процесор"));
             DockPanel.SetDock(top, Dock.Top); Body.Children.Add(top);
             Body.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _l });
             _t.Tick += (s, e) => Measure();
             IsVisibleChanged += (s, e) => { if (IsVisible) { Measure(); _t.Start(); } else _t.Stop(); };
             Unloaded += (s, e) => _t.Stop(); Loaded += (s, e) => { if (IsVisible) _t.Start(); };
         }
-        static void Big(Grid g, int col, TextBlock value, string name)
+        static void Big(Grid g, int col, TextBlock value, TextBlock name)
         {
-            var p = new StackPanel(); p.Children.Add(value); p.Children.Add(Ui.Note(name));
+            var p = new StackPanel(); p.Children.Add(value); p.Children.Add(name);
             var c = Ui.Card(p, new Thickness(18, 12, 18, 14)); c.Margin = new Thickness(col == 0 ? 0 : 5, 0, col == 0 ? 5 : 0, 0); Grid.SetColumn(c, col); g.Children.Add(c);
         }
 
@@ -49,6 +51,7 @@ namespace Lumen
                 parts.Add(new Part { Name = "Вікно Lumen", Glyph = "\uE737", Mb = Native.Memory(me), Cpu = Cpu(me), Order = 1 });
                 var tabs = MainWindow.All.SelectMany(x => x.Tabs).ToList();
                 var info = await Engine.Processes();
+                var byTab = new Dictionary<Tab, Part>();
                 foreach (var x in info)
                 {
                     int id = x.ProcessInfo.ProcessId; var kind = x.ProcessInfo.Kind;
@@ -56,11 +59,15 @@ namespace Lumen
                     if (p.Mb == 0) continue;
                     if (kind == CoreWebView2ProcessKind.Renderer)
                     {
+                        // Сайт із вбудованими програвачами чи банерами живе в кількох процесах. Для людини це одна вкладка, тож складаємо їх в один рядок.
                         var mine = Engine.Owners(x, tabs);
-                        p.Order = mine.Count > 0 ? 0 : 3;
-                        p.Name = mine.Count > 0 ? string.Join(", ", mine.Select(t => t.Private ? "Приватна вкладка" : t.Title)) : "Сторінка, яка завершує роботу";
-                        p.Glyph = "\uE774"; p.Icon = mine.FirstOrDefault()?.Icon; p.Tab = mine.Count == 1 ? mine[0] : null;
-                        if (mine.Count > 0) p.Note = string.Join(", ", mine.Select(t => Urls.Host(t.Url)).Distinct());
+                        foreach (var t in mine)
+                        {
+                            if (!byTab.TryGetValue(t, out var row)) { byTab[t] = row = new Part { Tab = t, Name = t.Private ? "Приватна вкладка" : t.Title, Note = Urls.Host(t.Url), Icon = t.Icon, Glyph = "\uE774", Order = 0 }; parts.Add(row); }
+                            row.Mb += p.Mb / mine.Count; row.Cpu += p.Cpu / mine.Count;
+                        }
+                        if (mine.Count > 0) continue;
+                        p.Name = Store.Settings.AdBlock && Guard.Full ? "Блокувальник реклами й фонові процеси" : "Фонові процеси";
                     }
                     else p.Name = kind == CoreWebView2ProcessKind.Gpu ? "Графіка й відео" : kind == CoreWebView2ProcessKind.Browser ? "Рушій" : "Мережа, звук та інші служби";
                     parts.Add(p);
@@ -72,6 +79,8 @@ namespace Lumen
                     parts.Add(new Part { Name = g.Key, Glyph = "\uE950", Order = 3, Mb = g.Sum(p => p.Mb), Cpu = g.Sum(p => p.Cpu) });
                 }
                 _mem.Text = Mb(parts.Sum(p => p.Mb)); _cpu.Text = parts.Sum(p => p.Cpu).ToString("0.0") + "%";
+                Rows = parts.OrderBy(p => p.Order).Select(p => p.Name).ToList();
+                _watch.Text = Engine.Watching > 0 ? "Пам'ять Lumen разом із рушієм. Поки сайт був на екрані: " + Engine.Watching + " МБ" : "Пам'ять Lumen разом із рушієм";
                 _l.Children.Clear();
                 foreach (var p in parts.OrderBy(p => p.Order).ThenByDescending(p => p.Mb)) _l.Children.Add(Row(p));
                 int asleep = tabs.Count(t => t.Asleep);

@@ -20,9 +20,10 @@ namespace Lumen
             // Різні сайти лишаються ізольованими, захист рушія не змінюється.
             // Далі економія пам'яті, захисту не торкається:
             //  - відео тримає наперед до 60 МБ замість 150;
+            //  - картинка сторінок у відеопам'яті має межу 256 МБ;
             //  - попередні сторінки не лишаються цілими в пам'яті;
             //  - немає запасного порожнього процесу.
-            var args = "--process-per-site --mse-video-buffer-size-limit-mb=60 --mse-audio-buffer-size-limit-mb=6 --disable-features=BackForwardCache,SpareRendererForSitePerProcess";
+            var args = "--process-per-site --mse-video-buffer-size-limit-mb=60 --mse-audio-buffer-size-limit-mb=6 --force-gpu-mem-available-mb=256 --disable-features=BackForwardCache,SpareRendererForSitePerProcess";
 #if SELFTEST
             args = Environment.GetEnvironmentVariable("LUMEN_ARGS") ?? args;
 #endif
@@ -56,9 +57,12 @@ namespace Lumen
                 var mine = Owners(x, tabs);
                 foreach (var t in mine) got[t] = (got.TryGetValue(t, out var o) ? o : 0) + b / 1048576.0 / mine.Count;
             }
+            if (MainWindow.All.Any(w => w.IsActive && w.Current?.Internal == false && !w.Current.Loading)) Watching = sum / 1048576;
             foreach (var t in tabs) t.Weigh(got.TryGetValue(t, out var mb) ? mb : 0);
             return sum / 1048576;
         }
+
+        public static long Watching;      // скільки було, коли людина дивилась на сайт, а не на цю сторінку
 
         public static List<Tab> Owners(CoreWebView2ProcessExtendedInfo x, List<Tab> tabs)
         {

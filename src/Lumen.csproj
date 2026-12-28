@@ -9,7 +9,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>Lumen</AssemblyName>
     <RootNamespace>Lumen</RootNamespace>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <Product>Lumen</Product>
     <Company>Lumen</Company>
     <AssemblyTitle>Lumen</AssemblyTitle>
