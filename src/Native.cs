@@ -45,10 +45,14 @@ namespace Lumen
             finally { CloseHandle(h); }
         }
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr a, string name);
-        [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
-        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
-        public static bool JoinJob() => AssignProcessToJobObject(CreateJobObject(IntPtr.Zero, null), GetCurrentProcess());
+        [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr h, out long created, out long exited, out long kernel, out long user);
+        /// Час процесора в мілісекундах
+        public static double Cpu(int pid)
+        {
+            var h = OpenProcess(0x1000, false, pid);
+            if (h == IntPtr.Zero) return 0;
+            try { return GetProcessTimes(h, out _, out _, out var k, out var u) ? (k + u) / 10000.0 : 0; } finally { CloseHandle(h); }
+        }
 
         public const uint NOSIZE = 1, NOMOVE = 2, NOZORDER = 4, NOACTIVATE = 16, FRAMECHANGED = 32;
 

@@ -68,7 +68,7 @@ namespace Lumen
             _icon.Source = t.Icon;
             _icon.Visibility = !t.Loading && t.Icon != null ? Visibility.Visible : Visibility.Collapsed;
             _glyph.Visibility = !t.Loading && t.Icon == null ? Visibility.Visible : Visibility.Collapsed;
-            _glyph.Text = t.Url == Urls.History ? "\uE81C" : t.Url == Urls.Bookmarks ? "\uE734" : t.Url == Urls.Downloads ? "\uE896" : t.Url == Urls.Settings ? "\uE713" : t.Internal ? "\uE710" : "\uE774";
+            _glyph.Text = t.Url == Urls.History ? "\uE81C" : t.Url == Urls.Bookmarks ? "\uE734" : t.Url == Urls.Downloads ? "\uE896" : t.Url == Urls.Settings ? "\uE713" : t.Url == Urls.Load ? "\uE9D9" : t.Internal ? "\uE710" : "\uE774";
             _sound.Content = t.Muted ? "\uE74F" : "\uE767";
             _sound.ToolTip = t.Muted ? "Увімкнути звук" : "Вимкнути звук";
             Look();

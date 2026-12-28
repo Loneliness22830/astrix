@@ -551,7 +551,7 @@ namespace Lumen
                 Item("На весь екран", "\uE740", () => SetFullScreen(!_full, false), "F11"),
                 new Separator(),
                 Item("Приспати всі інші вкладки", "\uE708", SleepOthers, null, All.Any(w => w.Tabs.Any(t => !t.Selected && t.View != null))),
-                Item("Пам'ять: " + mb + " МБ" + (asleep > 0 ? " · спить вкладок: " + asleep : ""), "\uE950", () => { }, null, false),
+                Item("Пам'ять: " + mb + " МБ" + (asleep > 0 ? " · спить вкладок: " + asleep : ""), "\uE9D9", () => OpenPage(Urls.Load), "Shift+Esc"),
                 new Separator(),
                 Item("Налаштування", "\uE713", () => OpenPage(Urls.Settings)),
                 Item("Вийти", "\uE7E8", () => App.Quit()),
@@ -689,6 +689,7 @@ namespace Lumen
                 if (k == Key.F5) return () => Current?.Reload(sh);
                 if (k == Key.F11) return () => SetFullScreen(!_full, false);
                 if (k == Key.F6) return FocusAddress;
+                if (k == Key.Escape && sh) return () => OpenPage(Urls.Load);
                 if (k == Key.F3) return () => { if (FindBar.Visibility == Visibility.Visible) FindStep(!sh); else OpenFind(); };
                 if (k == Key.Escape && Panel.IsOpen) return () => Panel.IsOpen = false;
                 if (k == Key.Escape && FindBar.Visibility == Visibility.Visible && !Address.IsKeyboardFocused) return CloseFind;

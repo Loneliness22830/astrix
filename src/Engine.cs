@@ -30,6 +30,12 @@ namespace Lumen
             return string.Join(", ", l);
         }
 #endif
+        public static async Task<List<CoreWebView2ProcessExtendedInfo>> Processes()
+        {
+            if (_env == null) return new List<CoreWebView2ProcessExtendedInfo>();
+            try { return (await (await _env).GetProcessExtendedInfosAsync()).ToList(); } catch (Exception) { return new List<CoreWebView2ProcessExtendedInfo>(); }
+        }
+
         // Пам'ять, яку програма й усі її процеси рушія тримають лише для себе
         public static async Task<long> MemoryMb()
         {

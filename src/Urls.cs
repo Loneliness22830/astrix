@@ -10,7 +10,7 @@ namespace Lumen
 
     static class Urls
     {
-        public const string NewTab = "lumen://newtab", History = "lumen://history", Bookmarks = "lumen://bookmarks", Downloads = "lumen://downloads", Settings = "lumen://settings";
+        public const string NewTab = "lumen://newtab", History = "lumen://history", Bookmarks = "lumen://bookmarks", Downloads = "lumen://downloads", Settings = "lumen://settings", Load = "lumen://load";
         static readonly Regex Domain = new Regex(@"^[^\s/?#@:]+\.[^\s/?#@:.\d][^\s/?#@:.]+\.?(:\d{1,5})?([/?#].*)?$", RegexOptions.CultureInvariant);
         static readonly Regex Ip = new Regex(@"^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\])(:\d{1,5})?([/?#].*)?$", RegexOptions.IgnoreCase);
 

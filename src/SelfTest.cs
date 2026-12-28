@@ -200,9 +200,6 @@ namespace Lumen
             // друга копія програми передає посилання першій
             int c0 = w.Tabs.Count; Process.Start(new ProcessStartInfo(typeof(App).Assembly.Location, B + "link") { UseShellExecute = false }); await Until(() => w.Tabs.Count == c0 + 1, 12); Check("посилання з іншої програми відкривається тут", w.Tabs.Count == c0 + 1 && w.Current.Url == B + "link", w.Current.Url);
 
-            // Диспетчер завдань
-            Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }); await Task.Delay(7000); Shot("taskmgr"); foreach (var tm in Process.GetProcessesByName("Taskmgr")) try { tm.Kill(); } catch (Exception) { }
-
             // справжні сайти
             if (Environment.GetEnvironmentVariable("LUMEN_SITES") != null)
             {
@@ -212,6 +209,7 @@ namespace Lumen
                 var tabs = new List<Tab>(); bool first = true;
                 foreach (var u in sites) { var sw = Stopwatch.StartNew(); var t = first ? one : w.OpenTab(Urls.NewTab, true); first = false; tabs.Add(t); await Load(t, u); Say("     " + Urls.Host(u) + ": завантажено за " + sw.ElapsedMilliseconds + " мс, назва «" + t.Title + "»"); await Task.Delay(6000); Shot("site-" + Urls.Host(u)); }
                 w.Select(one); await Task.Delay(40000); Say("     Пам'ять, 4 сайти відкрито: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail());
+                w.OpenPage(Urls.Load); await Task.Delay(5000); Shot("load"); w.CloseTab(w.Current, false); w.Select(one);
                 foreach (var t in tabs) await t.Freeze(); await Task.Delay(15000); Say("     Пам'ять, 3 із 4 завмерли: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail());
                 foreach (var t in tabs) if (!t.Selected) Say("     сон " + Urls.Host(t.Url) + ": " + await t.Sleep(true));
                 foreach (var sec in new[] { 5, 25, 45 }) { await Task.Delay(sec * 1000); Say("     Пам'ять, 3 із 4 сплять, ще +" + sec + " с: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail()); } Shot("asleep");

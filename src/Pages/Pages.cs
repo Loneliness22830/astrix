@@ -26,6 +26,7 @@ namespace Lumen
                 case Urls.Bookmarks: return new BookmarksPage(w);
                 case Urls.Downloads: return new DownloadsPage(w);
                 case Urls.Settings: return new SettingsPage(w);
+                case Urls.Load: return new LoadPage(w);
                 default: return w.Private ? new PrivatePage(w) : (FrameworkElement)new NewTabPage(w);
             }
         }

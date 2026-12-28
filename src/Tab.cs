@@ -54,6 +54,7 @@ namespace Lumen
                 case Urls.Bookmarks: return "Закладки";
                 case Urls.Downloads: return "Завантаження";
                 case Urls.Settings: return "Налаштування";
+                case Urls.Load: return "Навантаження";
                 default: return "Нова вкладка";
             }
         }

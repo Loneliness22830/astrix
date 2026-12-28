@@ -31,29 +31,23 @@ jobs:
           & $iscc.FullName "/DLumenVer=$ver" installer.iss 2>&1 | Tee-Object results/iscc.txt
           if ($LASTEXITCODE) { exit 1 }
       - name: Перевірка програми
-        if: "!contains(github.event.head_commit.message, '[quick]') && !contains(github.event.head_commit.message, '[probe]')"
+        if: "!contains(github.event.head_commit.message, '[quick]')"
         timeout-minutes: 12
         continue-on-error: true
         shell: cmd
         run: powershell -ExecutionPolicy Bypass -File tools/ci-test.ps1 app
       - name: Перевірка інсталятора
-        if: "!contains(github.event.head_commit.message, '[quick]') && !contains(github.event.head_commit.message, '[probe]')"
+        if: "!contains(github.event.head_commit.message, '[quick]')"
         timeout-minutes: 5
         continue-on-error: true
         shell: cmd
         run: powershell -ExecutionPolicy Bypass -File tools/ci-test.ps1 setup
       - name: Порівняння з Chrome
-        if: "!contains(github.event.head_commit.message, '[quick]') && !contains(github.event.head_commit.message, '[probe]')"
+        if: "!contains(github.event.head_commit.message, '[quick]')"
         timeout-minutes: 3
         continue-on-error: true
         shell: cmd
         run: powershell -ExecutionPolicy Bypass -File tools/ci-test.ps1 chrome
-      - name: Дослідження
-        if: "contains(github.event.head_commit.message, '[probe]')"
-        timeout-minutes: 6
-        continue-on-error: true
-        shell: cmd
-        run: powershell -ExecutionPolicy Bypass -File tools/probe.ps1
       - name: Випуск
         if: contains(github.event.head_commit.message, '[release]')
         shell: pwsh
