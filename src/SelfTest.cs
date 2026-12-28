@@ -192,6 +192,17 @@ namespace Lumen
             Check("вкладку повернуто назад", MainWindow.All.Count == 1 && x3.Window == w && w.Tabs.Contains(x3), MainWindow.All.Count + " " + w.Tabs.Count);
             Check("і вона жива", await Js(x3, "window.mark") == "77"); await Task.Delay(400); Shot("merged");
             MainWindow.ToggleFold(); await Task.Delay(600); Shot("compact"); MainWindow.ToggleFold(); await Task.Delay(300);
+            foreach (var side in new[] { "right", "top", "bottom" })
+            {
+                MainWindow.MoveTabs(side); await Task.Delay(900); await w.Weigh(); await Task.Delay(500); Shot("tabs-" + side);
+                Check(side + ": сторінка жива", await Js(x3, "window.mark") == "77" && x3.View.IsVisible == x3.Selected);
+                bool flat = side != "right"; var ta = w.Tabs.First(t => !t.Pinned); w.Select(ta); await Task.Delay(300); var pa = Mid(ta); var pb2 = Mid(w.Tabs.Where(t => !t.Pinned && t.Group == null).Last());
+                await Drag(pa, flat ? new System.Windows.Point(pb2.X + 30, pa.Y) : new System.Windows.Point(pa.X, pb2.Y + 6)); Check(side + ": перетягування", w.Tabs.Where(t => !t.Pinned).First() != ta && MainWindow.All.Count == 1, string.Join(",", w.Tabs.Select(t => t.Title)));
+                pa = Mid(ta); await Drag(pa, new System.Windows.Point(pa.X - 60, side == "bottom" ? pa.Y - 260 : pa.Y + 260), side == "right" ? new System.Windows.Point(pa.X - 500, pa.Y + 60) : new System.Windows.Point(pa.X - 40, side == "bottom" ? pa.Y - 240 : pa.Y + 240)); Check(side + ": відірвано", MainWindow.All.Count == 2 && ta.Window != w, MainWindow.All.Count.ToString()); if (side == "top") Shot("torn-top");
+                if (ta.Window != w) { w.MoveBack(ta); await Task.Delay(500); } Check(side + ": повернуто", MainWindow.All.Count == 1 && w.Tabs.Contains(ta));
+                w.SetFullScreen(true, false); await Task.Delay(400); w.SetFullScreen(false, false); await Task.Delay(400);
+            }
+            Shot("after-full"); MainWindow.MoveTabs("left"); await Task.Delay(500); w.Select(x3); await Task.Delay(300); Check("знову зліва, сторінка жива", await Js(x3, "window.mark") == "77");
 
             // сторінки
             w.OpenPage(Urls.History); await Task.Delay(500); Shot("history"); w.OpenPage(Urls.Bookmarks); await Task.Delay(400); Shot("bookmarks"); w.OpenPage(Urls.Downloads); await Task.Delay(400); Shot("downloads"); w.OpenPage(Urls.Settings); await Task.Delay(500); Shot("settings");

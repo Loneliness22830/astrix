@@ -54,7 +54,7 @@ namespace Lumen
             PreviewKeyDown += Keys_Down; KeyDown += Keys_Down;
             Closing += OnClosing;
             Store.BookmarksChanged += SyncBar; Downloads.Changed += DownloadsChanged; Updater.Changed += UpdaterChanged;
-            Fold(); DownloadsChanged(); UpdaterChanged(); StartScale();
+            Place(); DownloadsChanged(); UpdaterChanged(); StartScale();
         }
 
         public static MainWindow LastActive(bool? isPrivate) => _recent.FirstOrDefault(w => isPrivate == null || w.Private == isPrivate);
@@ -86,8 +86,7 @@ namespace Lumen
             bool max = WindowState == WindowState.Maximized;
             double b = max && !_full ? (Native.GetSystemMetrics(32) + Native.GetSystemMetrics(92)) / SystemScale() : 0;
             Root.Margin = new Thickness(b);
-            var v0 = _full ? Visibility.Collapsed : Visibility.Visible; Side.Visibility = SideGrip.Visibility = TopRow.Visibility = Bars.Visibility = v0; SideCol.Width = new GridLength(_full ? 0 : SideWidth);
-            Stage.Margin = _full ? new Thickness(0) : new Thickness(0, 0, 10, 10);
+            Place();
             MaxBtn.Content = max ? "\uE923" : "\uE922"; MaxBtn.ToolTip = max ? "Зменшити" : "Розгорнути";
             foreach (var v in Views.Children.OfType<WebView2>()) Round(v);
         }
@@ -104,40 +103,93 @@ namespace Lumen
         internal bool ShelfHas(Native.POINT p, double slack)
         {
             if (WindowState == WindowState.Minimized || !IsVisible || _full) return false;
-            var a = Side.PointToScreen(new Point(0, 0)); var b = Side.PointToScreen(new Point(Side.ActualWidth, Side.ActualHeight));
+            FrameworkElement zone = Mode == "top" ? TopRow : Mode == "bottom" ? BottomRow : Side;
+            var a = zone.PointToScreen(new Point(0, 0)); var b = zone.PointToScreen(new Point(zone.ActualWidth, zone.ActualHeight));
             slack *= Scale;
             return p.X >= a.X - slack && p.X <= b.X + slack && p.Y >= a.Y - slack && p.Y <= b.Y + slack;
         }
 
         // ---------- полиця ----------
 
+        /// Де стоять вкладки: left, right, top, bottom
+        static string Mode => Store.Settings.Tabs == "right" || Store.Settings.Tabs == "top" || Store.Settings.Tabs == "bottom" ? Store.Settings.Tabs : "left";
+        static bool Flat => Mode == "top" || Mode == "bottom";
         double SideWidth => Store.Settings.Compact ? 72 : Math.Max(220, Math.Min(420, Store.Settings.Side));
-        public void Fold()
+        string _built;
+
+        static void Put(FrameworkElement e, Panel to, Dock? dock = null)
         {
-            bool c = Store.Settings.Compact; var show = c ? Visibility.Collapsed : Visibility.Visible;
-            Shelf.Compact = c; if (!_full) SideCol.Width = new GridLength(SideWidth);
-            NavBtns.Visibility = AddressText.Visibility = AddressKey.Visibility = show; LoadBtn.Visibility = show;
-            Side.Margin = c ? new Thickness(10, 8, 10, 10) : new Thickness(12, 8, 8, 10);
+            if (e.Parent is Panel p) p.Children.Remove(e); else if (e.Parent is ContentControl c) c.Content = null;
+            if (dock != null) DockPanel.SetDock(e, dock.Value);
+            to.Children.Add(e);
+        }
+
+        /// Збирає вікно під вибране розташування вкладок. Самі частини ті самі, міняються лише місця.
+        void Build()
+        {
+            if (_built == Mode) return;
+            _built = Mode;
+            foreach (var x in new FrameworkElement[] { MenuBtn, NavBtns, AddressBtn, Foot, PageBtns, Shelf, ShelfScroll, Tools, PageTitle }) if (x.Parent is Panel p) p.Children.Remove(x); else if (x.Parent is ContentControl c) c.Content = null;
+            Shelf.Flat = Flat;
+            if (Flat)
+            {
+                Put(MenuBtn, Mode == "top" ? (Panel)TopRow : Tools, Dock.Left); Put(NavBtns, Tools, Dock.Left); Put(Foot, Tools, Dock.Right); Put(PageBtns, Tools, Dock.Right); Put(AddressBtn, Tools);
+                if (Mode == "top")
+                {
+                    TopRow.Children.Remove(TopFill); TopRow.Children.Add(TopFill); Put(Shelf, TopFill);
+                    Put(Tools, Root); Grid.SetRow(Tools, 1); Grid.SetColumnSpan(Tools, 3); Tools.Margin = new Thickness(8, 2, 8, 8);
+                }
+                else { Put(Tools, TopFill); Tools.Margin = new Thickness(8, 0, 4, 0); Put(Shelf, BottomRow); }
+                AddressBtn.Margin = new Thickness(8, 0, 8, 0); Shelf.VerticalAlignment = VerticalAlignment.Center;
+            }
+            else
+            {
+                Put(MenuBtn, NavRow, Dock.Left); Put(NavBtns, NavRow, Dock.Right); Side.Children.Clear(); Put(NavRow, Side, Dock.Top); Put(AddressBtn, Side, Dock.Top); Put(Foot, Side, Dock.Bottom); ShelfScroll.Content = Shelf; Put(ShelfScroll, Side);
+                Put(PageTitle, TopFill); CapBox.Children.Insert(1, PageBtns);
+                AddressBtn.Margin = new Thickness(0, 10, 0, 14); Shelf.VerticalAlignment = VerticalAlignment.Top;
+            }
+            NavBtns.Margin = new Thickness(0); PageBtns.Margin = new Thickness(0, 0, Flat ? 2 : 10, 0); Foot.Margin = Flat ? new Thickness(0) : new Thickness(2, 10, 0, 0); PageBtns.VerticalAlignment = VerticalAlignment.Center;
+        }
+
+        public void Place()
+        {
+            Build();
+            bool flat = Flat, right = Mode == "right", c = Store.Settings.Compact && !flat; var on = _full ? Visibility.Collapsed : Visibility.Visible; var off = Visibility.Collapsed;
+            LeftCol.Width = new GridLength(_full || flat || right ? 0 : SideWidth); RightCol.Width = new GridLength(!_full && right ? SideWidth : 0);
+            Side.Visibility = SideGrip.Visibility = flat ? off : on; TopRow.Visibility = Bars.Visibility = on; BottomRow.Visibility = Mode == "bottom" ? on : off; Tools.Visibility = flat ? on : off;
+            Grid.SetColumn(Side, right ? 2 : 0); Grid.SetRow(Side, right ? 1 : 0); Grid.SetRowSpan(Side, right ? 4 : 5);
+            Grid.SetColumn(SideGrip, right ? 2 : 0); SideGrip.HorizontalAlignment = right ? HorizontalAlignment.Left : HorizontalAlignment.Right; SideGrip.Margin = new Thickness(right ? -3 : 0, 44, right ? 0 : -3, 10);
+            Grid.SetColumn(TopRow, flat || right ? 0 : 1); Grid.SetColumnSpan(TopRow, flat ? 3 : right ? 3 : 1); TopRow.Height = Mode == "top" ? 44 : Mode == "bottom" ? 52 : 38;
+            Bars.Margin = new Thickness(flat || right ? 10 : 0, 0, right ? 2 : 10, 0);
+            Stage.Margin = _full ? new Thickness(0) : new Thickness(flat || right ? 10 : 0, 0, right ? 2 : 10, Mode == "bottom" ? 8 : 10);
+            Glow.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left; Glow.VerticalAlignment = Mode == "top" ? VerticalAlignment.Top : Mode == "bottom" ? VerticalAlignment.Bottom : VerticalAlignment.Center; Glow.Margin = flat ? new Thickness(120, -330, 0, -330) : right ? new Thickness(0, 0, -240, 0) : new Thickness(-240, 0, 0, 0);
+
+            var show = c ? off : Visibility.Visible;
+            Shelf.Compact = c; NavBtns.Visibility = AddressText.Visibility = AddressKey.Visibility = LoadBtn.Visibility = show; FoldBtn.Visibility = flat ? off : Visibility.Visible;
+            Side.Margin = new Thickness(c ? 10 : right ? 8 : 12, right ? 0 : 8, c ? 10 : right ? 12 : 8, 10);
             FootBtns.Orientation = c ? Orientation.Vertical : Orientation.Horizontal; Grid.SetColumnSpan(FootBtns, c ? 2 : 1); Grid.SetColumn(FootBtns, c ? 0 : 1); FootBtns.HorizontalAlignment = c ? HorizontalAlignment.Center : HorizontalAlignment.Right;
-            MenuBtn.HorizontalAlignment = HorizontalAlignment.Left; MenuBtn.Margin = new Thickness(c ? 7 : 0, 0, 0, 0);
-            FoldBtn.Content = c ? "\uE76C" : "\uE76B"; FoldBtn.ToolTip = c ? "Розгорнути полицю (Ctrl+B)" : "Згорнути полицю (Ctrl+B)";
+            MenuBtn.HorizontalAlignment = HorizontalAlignment.Left; MenuBtn.Margin = new Thickness(c ? 7 : Mode == "top" ? 8 : 0, 0, flat ? 4 : 0, 0);
+            FoldBtn.Content = c != right ? "\uE76C" : "\uE76B"; FoldBtn.ToolTip = c ? "Розгорнути полицю (Ctrl+B)" : "Згорнути полицю (Ctrl+B)";
+            var chrome = WindowChrome.GetWindowChrome(this); double cap = _full ? 0 : TopRow.Height;
+            if (chrome == null || chrome.CaptionHeight != cap || chrome.IsFrozen) WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = cap, ResizeBorderThickness = new Thickness(_full ? 0 : 6), GlassFrameThickness = new Thickness(1), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
             Shelf.Layout(false); foreach (var i in Shelf.Items) i.Look();
         }
-        public static void ToggleFold() { Store.Settings.Compact = !Store.Settings.Compact; Store.SaveSettings(); foreach (var w in All) w.Fold(); }
+        public static void MoveTabs(string where) { Store.Settings.Tabs = where; Store.SaveSettings(); foreach (var w in All) { w.Panel.IsOpen = false; w.Place(); } }
+        public static void ToggleFold() { if (Flat) return; Store.Settings.Compact = !Store.Settings.Compact; Store.SaveSettings(); foreach (var w in All) w.Place(); }
         void Fold_Click(object s, RoutedEventArgs e) => ToggleFold();
         void Side_Drag(object s, DragDeltaEventArgs e)
         {
-            double w = SideCol.ActualWidth + e.HorizontalChange;
+            double w = Mode == "right" ? RightCol.ActualWidth - e.HorizontalChange : LeftCol.ActualWidth + e.HorizontalChange;
             if (w < 150 != Store.Settings.Compact) ToggleFold();
-            if (!Store.Settings.Compact) { Store.Settings.Side = Math.Max(220, Math.Min(420, w)); SideCol.Width = new GridLength(SideWidth); }
+            if (!Store.Settings.Compact) { Store.Settings.Side = Math.Max(220, Math.Min(420, w)); (Mode == "right" ? RightCol : LeftCol).Width = new GridLength(SideWidth); }
         }
-        void Side_Done(object s, DragCompletedEventArgs e) { Store.SaveSettings(); foreach (var w in All) if (w != this) w.Fold(); }
+        void Side_Done(object s, DragCompletedEventArgs e) { Store.SaveSettings(); foreach (var w in All) if (w != this) w.Place(); }
 
         void StartScale()
         {
             // Вагу вкладок міряємо рідко й лише коли на вікно дивляться
             var t = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
-            t.Tick += async (s, e) => { t.Interval = TimeSpan.FromSeconds(8); if (IsActive && !_full && !Store.Settings.Compact) await Weigh(); };
+            t.Tick += async (s, e) => { t.Interval = TimeSpan.FromSeconds(8); if (IsActive && !_full && (Flat || !Store.Settings.Compact)) await Weigh(); };
             t.Start(); Closed += (s, e) => t.Stop();
         }
         public async Task Weigh()
@@ -319,6 +371,9 @@ namespace Lumen
             SessionChanged();
         }
         bool _merged;
+#if SELFTEST
+        public void MoveBack(Tab t) => t.Window.SendTab(t, this, null, null);
+#endif
 
         public void Detach(Tab t)
         {
@@ -400,9 +455,10 @@ namespace Lumen
                 A("\uE9D9", "Навантаження: пам'ять і процесор", "Shift+Esc", () => OpenPage(Urls.Load)),
                 A("\uE713", "Налаштування", "", () => OpenPage(Urls.Settings)),
                 A("\uE790", Theme.Dark ? "Світла тема" : "Темна тема", "", () => { Store.Settings.Theme = Theme.Dark ? "light" : "dark"; Store.SaveSettings(); App.ApplyTheme(); }),
-                A("\uE76B", Store.Settings.Compact ? "Розгорнути полицю" : "Згорнути полицю", "Ctrl+B", ToggleFold),
+                A("\uE8AB", "Вкладки зліва", "", () => MoveTabs("left")), A("\uE8AB", "Вкладки справа", "", () => MoveTabs("right")), A("\uE8AB", "Вкладки зверху", "", () => MoveTabs("top")), A("\uE8AB", "Вкладки знизу", "", () => MoveTabs("bottom")),
                 A("\uE740", "На весь екран", "F11", () => SetFullScreen(!_full, false)),
             };
+            if (!Flat) l.Add(A("\uE76B", Store.Settings.Compact ? "Розгорнути полицю" : "Згорнути полицю", "Ctrl+B", ToggleFold));
             if (ClosedTabs.Count > 0) l.Add(A("\uE7A7", "Повернути закриту вкладку", "Ctrl+Shift+T", ReopenTab));
             if (page) { l.Add(A("\uE721", "Знайти на сторінці", "Ctrl+F", OpenFind)); l.Add(A("\uE749", "Друк сторінки", "Ctrl+P", () => Current.Core?.ShowPrintUI())); l.Add(A("\uE718", Current.Pinned ? "Відкріпити вкладку" : "Закріпити вкладку", "", () => Pin(Current, !Current.Pinned))); l.Add(A("\uE8F4", "Нова група з цією вкладкою", "", () => AskGroup(Current))); }
             if (web) l.Add(A("\uE735", Store.Bookmarks.Any(b => b.Url == Current.Url) ? "Прибрати із закладок" : "Додати в закладки", "Ctrl+D", ToggleBookmark));
@@ -573,7 +629,7 @@ namespace Lumen
         {
             PanelBody.Child = body; PanelBody.Width = width;
             Panel.PlacementTarget = target;
-            bool side = Side.IsAncestorOf(target); Panel.Placement = side && target != MenuBtn ? PlacementMode.Top : PlacementMode.Bottom; Panel.HorizontalOffset = side ? -30 : -width + 40; Panel.IsOpen = true;
+            bool side = Side.IsAncestorOf(target); Panel.Placement = side && target != MenuBtn ? PlacementMode.Top : PlacementMode.Bottom; Panel.HorizontalOffset = target == MenuBtn || side && Mode == "left" ? -30 : -width + 40; Panel.IsOpen = true;
             PanelBody.Focus(); Keyboard.Focus(PanelBody);
         }
         void Toggle(UIElement target, Func<UIElement> make, double width = 380) { if (Panel.IsOpen && Panel.PlacementTarget == target) Panel.IsOpen = false; else ShowPanel(target, make(), width); }
@@ -653,7 +709,7 @@ namespace Lumen
                 _full = false; _fullByPage = false;
                 if (Current?.Core?.ContainsFullScreenElement == true) _ = Current.Core.ExecuteScriptAsync("document.exitFullscreen()");
                 ResizeMode = ResizeMode.CanResize;
-                WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 38, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(1), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
+                Place();
                 Native.Dwm(Handle, 33, 2);
                 Native.SetWindowPos(Handle, IntPtr.Zero, _before.L, _before.T, _before.R - _before.L, _before.B - _before.T, Native.NOZORDER | Native.FRAMECHANGED);
                 if (_beforeMax) WindowState = WindowState.Maximized;

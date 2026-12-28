@@ -344,7 +344,8 @@ namespace Lumen
             if (IsDefault()) Row("Браузер за замовчуванням", "Посилання з інших програм відкриваються в Lumen.", Ui.Glyph("\uE73E", 18, "Accent"));
             else Row("Браузер за замовчуванням", "Відкриються налаштування Windows: виберіть Lumen і натисніть «Зробити стандартним».", Ui.Button("Зробити основним", "Primary", MakeDefault));
             Row("Відкривати вкладки з минулого разу", null, Sw(s.Restore, v => s.Restore = v));
-            Row("Згорнута полиця", "Вкладки лишаються значками, сайту більше місця. Ctrl+B", Sw(s.Compact, v => { s.Compact = v; foreach (var w in MainWindow.All) w.Fold(); }));
+            Row("Де стоять вкладки", "Зміниться одразу, відкриті сторінки не перезавантажаться.", Choice(s.Tabs, v => { MainWindow.MoveTabs(v); Dispatcher.BeginInvoke(new Action(Refresh)); }, ("Зліва", "left"), ("Справа", "right"), ("Зверху", "top"), ("Знизу", "bottom")));
+            if (s.Tabs != "top" && s.Tabs != "bottom") Row("Згорнута полиця", "Вкладки лишаються значками, сайту більше місця. Ctrl+B", Sw(s.Compact, v => { s.Compact = v; foreach (var w in MainWindow.All) w.Place(); }));
             Row("Тема", null, Choice(s.Theme, v => { s.Theme = v; App.ApplyTheme(); }, ("Темна", "dark"), ("Світла", "light"), ("Як у Windows", "auto")));
             Title("Пам'ять");
             Row("Присипляти вкладки", "Якщо вкладку не чіпали стільки хвилин, вона звільняє пам'ять. Закріплені вкладки, музика, завантаження й недописаний текст не засинають.", Choice(s.SleepMinutes, v => s.SleepMinutes = v, ("5", 5), ("10", 10), ("30", 30), ("Ніколи", 0)));

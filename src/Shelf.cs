@@ -76,7 +76,7 @@ namespace Lumen
         void OnChanged(Tab t)
         {
             _title.Text = t.Title;
-            ToolTip = t.Internal ? (_shelf.Compact || t.Pinned ? t.Title : null) : t.Title + "\n" + Urls.Pretty(t.Url) + (t.Asleep ? "\nСпить і не займає пам'ять" : "");
+            ToolTip = t.Internal ? (_shelf.Compact || _shelf.Flat || t.Pinned ? t.Title : null) : t.Title + "\n" + Urls.Pretty(t.Url) + (t.Asleep ? "\nСпить і не займає пам'ять" : "");
             Spin(t.Loading);
             Visibility V(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
             _spin.Visibility = V(t.Loading); _icon.Source = t.Icon; _icon.Visibility = V(!t.Loading && t.Icon != null);
@@ -89,9 +89,9 @@ namespace Lumen
 
         public void Look()
         {
-            var t = Tab; bool sel = t.Selected, tile = t.Pinned, small = _shelf.Compact && !tile, icon = tile || small;
+            var t = Tab; bool sel = t.Selected, tile = t.Pinned, flat = _shelf.Flat, small = !tile && (_shelf.Compact || flat && Width < 74), icon = tile || small;
             SetResourceReference(BackgroundProperty, sel ? "Selected" : IsMouseOver ? "Hover" : tile ? "Tile" : "Clear");
-            CornerRadius = new CornerRadius(tile ? 14 : 12);
+            CornerRadius = new CornerRadius(flat ? 11 : tile ? 14 : 12);
             _g.ColumnDefinitions[0].Width = new GridLength(icon ? 0 : 14); _g.ColumnDefinitions[1].Width = icon ? new GridLength(1, GridUnitType.Star) : new GridLength(20); _g.ColumnDefinitions[2].Width = icon ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
             Padding = icon ? new Thickness(0) : new Thickness(8, 0, 6, 0);
             _face.HorizontalAlignment = HorizontalAlignment.Center;
@@ -101,9 +101,9 @@ namespace Lumen
             _light.Height = awake ? Math.Min(26, 9 + mb / 11) : 5;
             _light.SetResourceReference(BackgroundProperty, awake ? "Accent" : "Line");
             _light.Effect = awake ? new DropShadowEffect { ShadowDepth = 0, BlurRadius = Math.Min(18, 6 + mb / 16), Color = Theme.Get(_shelf, "Accent"), Opacity = .9 } : null;
-            bool hot = IsMouseOver && !icon;
+            bool hot = !icon && (IsMouseOver && (!flat || Width > 104) || flat && sel);
             _note.Text = t.Asleep ? "спить" : awake && mb > 0 ? Math.Max(1, mb).ToString("0") + " МБ" : "";
-            _note.Visibility = icon || hot || t.Audio || t.Muted ? Visibility.Collapsed : Visibility.Visible;
+            _note.Visibility = icon || hot || flat && Width < 170 || t.Audio || t.Muted ? Visibility.Collapsed : Visibility.Visible;
             _sound.Visibility = !icon && (t.Audio || t.Muted) ? Visibility.Visible : Visibility.Collapsed;
             _close.Visibility = hot ? Visibility.Visible : Visibility.Collapsed;
             _title.Visibility = icon ? Visibility.Collapsed : Visibility.Visible;
@@ -152,7 +152,7 @@ namespace Lumen
         readonly List<GroupHead> _heads = new List<GroupHead>();
         readonly Button _plus = new Button { ToolTip = "Нова вкладка (Ctrl+T)", HorizontalContentAlignment = HorizontalAlignment.Left };
         readonly TranslateTransform _plusMove = new TranslateTransform(); readonly TextBlock _plusText = Ui.Text("Нова вкладка", 13.5);
-        public TabView Dragged; public bool Compact;
+        public TabView Dragged; public bool Compact, Flat;       // Flat: вкладки в один рядок, зверху чи знизу
 
         public Shelf()
         {
@@ -184,16 +184,10 @@ namespace Lumen
         {
             double w = ActualWidth;
             if (w <= 0 || Owner == null) return;
+            if (Flat) { Line(smooth, fresh); return; }
+            Width = double.NaN;
             _plusText.Visibility = Compact ? Visibility.Collapsed : Visibility.Visible;
-            void Put(ShelfItem i, double x, double y, double iw, double ih, bool show = true)
-            {
-                i.X = x; i.Y = y; i.Width = iw; i.Height = ih; i.IsHitTestVisible = show; bool isNew = fresh != null && fresh.Contains(i);
-                double o = show ? 1 : 0;
-                if (isNew && smooth) i.BeginAnimation(OpacityProperty, new DoubleAnimation(0, o, TimeSpan.FromMilliseconds(170))); else i.BeginAnimation(OpacityProperty, new DoubleAnimation(o, TimeSpan.FromMilliseconds(smooth ? 130 : 0)));
-                Panel.SetZIndex(i, i == Dragged ? 9 : show ? 1 : 0);
-                if (i == Dragged) return;
-                Slide(i.Move, TranslateTransform.XProperty, x, smooth && !isNew); Slide(i.Move, TranslateTransform.YProperty, y, smooth && !isNew);
-            }
+            void Put(ShelfItem i, double x, double y, double iw, double ih, bool show = true) => Set(i, x, y, iw, ih, show, smooth, fresh);
             double top = 0; int n = 0;
             foreach (var i in Items.Where(i => i.Tab.Pinned)) { Put(i, n % Cols * (PinW + PinGap), n / Cols * (PinH + PinGap), PinW, PinH); n++; }
             if (n > 0) top = ((n - 1) / Cols + 1) * (PinH + PinGap) + 6;
@@ -207,9 +201,37 @@ namespace Lumen
             }
             Section(null, _heads.FirstOrDefault(h => h.Group == null));
             foreach (var g in Owner.Groups) Section(g, _heads.First(h => h.Group == g));
-            _plus.Width = w; Slide(_plusMove, TranslateTransform.YProperty, top, smooth);
+            _plus.Width = w; _plus.Height = RowH; Slide(_plusMove, TranslateTransform.XProperty, 0, false); Slide(_plusMove, TranslateTransform.YProperty, top, smooth);
             Height = top + RowH + 4;
         }
+
+        const double LineH = 34;
+        double _tab = 200;
+        void Line(bool smooth, List<ShelfItem> fresh)
+        {
+            double w = ActualWidth, gap = 4; Height = LineH + 2;
+            var pins = Items.Where(i => i.Tab.Pinned).ToList(); var live = Items.Where(i => !i.Tab.Pinned && (i.Tab.Group?.Collapsed != true || i.Tab.Selected || i == Dragged)).ToList();
+            var named = _heads.Where(h => h.Group != null).ToList(); double HeadW(GroupHead h) => Math.Min(130, 48 + h.Group.Name.Length * 7.5);
+            double free = w - 40 - pins.Count * (44 + gap) - named.Sum(h => HeadW(h) + gap);
+            _tab = live.Count == 0 ? 220 : Math.Floor(Math.Max(34, Math.Min(224, free / live.Count - gap)));
+            double x = 0;
+            foreach (var p in pins) { Set(p, x, 1, 44, LineH, true, smooth, fresh); x += 44 + gap; }
+            var none = _heads.FirstOrDefault(h => h.Group == null); if (none != null) Set(none, x, 1, 10, LineH, false, false, fresh);
+            void Row(TabGroup g) { foreach (var i in Items.Where(i => !i.Tab.Pinned && i.Tab.Group == g)) { bool show = live.Contains(i); Set(i, x, 1, _tab, LineH, show, smooth, fresh); if (show) x += _tab + gap; } }
+            Row(null);
+            foreach (var g in Owner.Groups) { var h = _heads.First(y => y.Group == g); h.Update(Items.Count(i => i.Tab.Group == g), false); Set(h, x, 1, HeadW(h), LineH, true, smooth, fresh); x += HeadW(h) + gap; Row(g); }
+            _plusText.Visibility = Visibility.Collapsed; _plus.Width = 38; _plus.Height = LineH; Slide(_plusMove, TranslateTransform.XProperty, Math.Min(x, Math.Max(0, w - 38)), smooth); Slide(_plusMove, TranslateTransform.YProperty, 1, false);
+        }
+
+        void Set(ShelfItem i, double x, double y, double iw, double ih, bool show, bool smooth, List<ShelfItem> fresh)
+        {
+                i.X = x; i.Y = y; i.Width = iw; i.Height = ih; i.IsHitTestVisible = show; bool isNew = fresh != null && fresh.Contains(i);
+                double o = show ? 1 : 0;
+                if (isNew && smooth) i.BeginAnimation(OpacityProperty, new DoubleAnimation(0, o, TimeSpan.FromMilliseconds(170))); else i.BeginAnimation(OpacityProperty, new DoubleAnimation(o, TimeSpan.FromMilliseconds(smooth ? 130 : 0)));
+                Panel.SetZIndex(i, i == Dragged ? 9 : show ? 1 : 0);
+                if (i == Dragged) return;
+                Slide(i.Move, TranslateTransform.XProperty, x, smooth && !isNew); Slide(i.Move, TranslateTransform.YProperty, y, smooth && !isNew);
+            }
 
         static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         static void Slide(TranslateTransform t, DependencyProperty p, double v, bool smooth)
@@ -225,6 +247,12 @@ namespace Lumen
             if (v == null) return;
             if (Dragged != v) { Dragged = v; Panel.SetZIndex(v, 9); }
             foreach (var d in new[] { TranslateTransform.XProperty, TranslateTransform.YProperty }) v.Move.BeginAnimation(d, null);
+            if (Flat)
+            {
+                v.Move.Y = 1; v.Move.X = Math.Max(0, Math.Min(p.X, Math.Max(0, ActualWidth - v.Width)));
+                if (t.Pinned) { int at = Math.Max(0, Math.Min(Items.Count(i => i.Tab.Pinned) - 1, (int)Math.Round(v.Move.X / 48))); if (at != Owner.Tabs.IndexOf(t)) Owner.MoveTo(t, at, null); return; }
+                Move(t, v.Move.X + v.Width / 2); return;
+            }
             v.Move.Y = Math.Max(0, Math.Min(p.Y, Math.Max(0, Height - RowH))); v.Move.X = t.Pinned ? Math.Max(0, Math.Min(p.X, ActualWidth - v.Width)) : Math.Max(-6, Math.Min(6, p.X));
             if (t.Pinned)
             {
@@ -233,7 +261,11 @@ namespace Lumen
                 if (to != Owner.Tabs.IndexOf(t)) Owner.MoveTo(t, to, null);
                 return;
             }
-            var (g, before) = Place(v.Move.Y + RowH / 2, t);
+            Move(t, v.Move.Y + RowH / 2);
+        }
+        void Move(Tab t, double at)
+        {
+            var (g, before) = Place(at, t);
             var next = Owner.Tabs.SkipWhile(x => x != t).Skip(1).FirstOrDefault(x => x.Group == t.Group);
             if (g != t.Group || before != next) Owner.MoveTo(t, before, g);
         }
@@ -242,14 +274,16 @@ namespace Lumen
         public (TabGroup, Tab) Place(double y, Tab moving)
         {
             TabGroup g = null;
-            foreach (var i in _heads.Cast<ShelfItem>().Concat(Items.Where(i => !i.Tab.Pinned && i.Tab != moving && i.IsHitTestVisible)).OrderBy(i => i.Y))
+            foreach (var i in _heads.Cast<ShelfItem>().Concat(Items.Where(i => !i.Tab.Pinned && i.Tab != moving && i.IsHitTestVisible)).Where(i => !(Flat && i is GroupHead gh && gh.Group == null)).OrderBy(i => Flat ? i.X : i.Y))
             {
+                if (Flat) { if (i is GroupHead f) { if (y < f.X + f.Width / 2) return (g, null); g = f.Group; continue; } g = ((TabView)i).Tab.Group; if (y < i.X + i.Width / 2) return (g, ((TabView)i).Tab); continue; }
                 if (i is GroupHead h) { if (y < h.Y + HeadH / 2 && h.Y > 1) return (g, null); g = h.Group; continue; }
                 var t = ((TabView)i).Tab; g = t.Group;
                 if (y < i.Y + RowH / 2) return (g, t);
             }
             return (g, null);
         }
+        public (TabGroup, Tab) PlaceAt(Point p) => Place(Flat ? p.X : p.Y, null);
         public void DropTab() { Dragged = null; Layout(true); }
     }
 
@@ -262,7 +296,7 @@ namespace Lumen
         public static void Begin(Tab t, Point grab)
         {
             End();
-            _tab = t; _grab = grab; _moving = _floating = false;
+            _tab = t; _grab = new Point(Math.Min(grab.X, 150), grab.Y); _moving = _floating = false;
             Native.GetCursorPos(out _start);
             CompositionTarget.Rendering += Tick;
         }
@@ -298,7 +332,7 @@ namespace Lumen
                 if (target != null)
                 {
                     _floating = false; target.UpdateLayout();
-                    var (g, before) = target.Shelf.Place(target.Shelf.PointFromScreen(new Point(p.X, p.Y)).Y, null);
+                    var (g, before) = target.Shelf.PlaceAt(target.Shelf.PointFromScreen(new Point(p.X, p.Y)));
                     w.SendTab(_tab, target, g, before); target.Activate();
                     return;
                 }
@@ -306,7 +340,7 @@ namespace Lumen
                 Native.SetWindowPos(w.Handle, IntPtr.Zero, (int)(p.X - o.X * w.Scale), (int)(p.Y - o.Y * w.Scale), 0, 0, Native.NOSIZE | Native.NOZORDER | Native.NOACTIVATE);
                 return;
             }
-            if (!w.ShelfHas(p, 36))
+            if (!w.ShelfHas(p, 30))
             {
                 if (w.Tabs.Count > 1)
                 {

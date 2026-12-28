@@ -3,10 +3,11 @@
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}" FontFamily="{StaticResource TextFont}" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
   <WindowChrome.WindowChrome><WindowChrome CaptionHeight="38" GlassFrameThickness="1" ResizeBorderThickness="6" CornerRadius="0" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
   <Grid x:Name="Root" Background="{DynamicResource Bg}">
-    <Grid.ColumnDefinitions><ColumnDefinition x:Name="SideCol" Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-    <Border x:Name="Glow" Grid.ColumnSpan="2" IsHitTestVisible="False" Width="620" Height="620" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-240,0,0,0"/>
+    <Grid.ColumnDefinitions><ColumnDefinition x:Name="LeftCol" Width="280"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="RightCol" Width="0"/></Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Border x:Name="Glow" Grid.ColumnSpan="3" Grid.RowSpan="5" IsHitTestVisible="False" Width="620" Height="620" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-240,0,0,0"/>
 
-    <DockPanel x:Name="Side" Margin="12,8,8,10">
+    <DockPanel x:Name="Side" Grid.RowSpan="5" Margin="12,8,8,10">
       <DockPanel DockPanel.Dock="Top" Height="34" LastChildFill="False" x:Name="NavRow">
         <Button x:Name="MenuBtn" Style="{StaticResource IconButton}" Width="38" Click="Menu_Click" ToolTip="Меню Lumen" WindowChrome.IsHitTestVisibleInChrome="True"><Image Source="assets/lumen.png" Width="25" Height="25" RenderOptions.BitmapScalingMode="HighQuality"/></Button>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" x:Name="NavBtns" WindowChrome.IsHitTestVisibleInChrome="True">
@@ -36,12 +37,10 @@
       </Grid>
       <ScrollViewer x:Name="ShelfScroll" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-6,0" Padding="0,0,6,0"><l:Shelf x:Name="Shelf" VerticalAlignment="Top"/></ScrollViewer>
     </DockPanel>
-    <Thumb x:Name="SideGrip" Width="6" HorizontalAlignment="Right" Cursor="SizeWE" Opacity="0" Margin="0,44,-3,10" DragDelta="Side_Drag" DragCompleted="Side_Done" Panel.ZIndex="5"/>
+    <Thumb x:Name="SideGrip" Grid.RowSpan="5" Width="6" HorizontalAlignment="Right" Cursor="SizeWE" Opacity="0" Margin="0,44,-3,10" DragDelta="Side_Drag" DragCompleted="Side_Done" Panel.ZIndex="5"/>
 
-    <Grid Grid.Column="1" x:Name="Right">
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <DockPanel x:Name="TopRow" Height="38" Background="Transparent" LastChildFill="True">
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+      <DockPanel x:Name="TopRow" Grid.Column="1" Height="38" Background="Transparent" LastChildFill="True">
+        <StackPanel x:Name="CapBox" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
           <Border x:Name="PrivateBadge" Visibility="Collapsed" CornerRadius="9" Background="{DynamicResource Field}" Padding="11,0,12,0" Height="28" Margin="0,0,6,0"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock Text="&#xED1A;" FontFamily="{StaticResource IconFont}" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,1,8,0"/><TextBlock Text="Приватне" FontSize="12.5"/></StackPanel></Border>
           <StackPanel x:Name="PageBtns" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True" Margin="0,0,10,0">
@@ -54,9 +53,11 @@
           <Button x:Name="MaxBtn" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Max_Click" ToolTip="Розгорнути"/>
           <Button Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="Закрити"/>
         </StackPanel>
-        <TextBlock x:Name="PageTitle" VerticalAlignment="Center" Margin="12,0,12,0" FontSize="13" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+        <Grid x:Name="TopFill"><TextBlock x:Name="PageTitle" VerticalAlignment="Center" Margin="12,0,12,0" FontSize="13" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/></Grid>
       </DockPanel>
-      <StackPanel Grid.Row="1" Margin="0,0,10,0" x:Name="Bars">
+      <DockPanel x:Name="Tools" Grid.Row="1" Grid.ColumnSpan="3" Margin="8,2,8,8" Visibility="Collapsed" WindowChrome.IsHitTestVisibleInChrome="True"/>
+      <DockPanel x:Name="BottomRow" Grid.Row="4" Grid.ColumnSpan="3" Margin="10,0,10,8" Visibility="Collapsed"/>
+      <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,10,0" x:Name="Bars">
         <Border x:Name="FindBar" Visibility="Collapsed" Background="{DynamicResource Card}" CornerRadius="12" Margin="0,0,0,8" Padding="8,6">
           <DockPanel>
             <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" FontSize="12" Content="&#xE711;" Click="FindClose_Click" ToolTip="Закрити (Esc)"/>
@@ -72,11 +73,10 @@
             <TextBlock x:Name="NoticeText" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13.5"/>
           </DockPanel></Border>
       </StackPanel>
-      <Grid x:Name="Stage" Grid.Row="2" Margin="0,0,10,10">
+      <Grid x:Name="Stage" Grid.Row="3" Grid.Column="1" Margin="0,0,10,10">
         <Border x:Name="PageHost" CornerRadius="12"/>
         <Grid x:Name="Views"/>
       </Grid>
-    </Grid>
 
     <Popup x:Name="Panel" AllowsTransparency="True" PopupAnimation="Fade">
       <Grid Margin="16,8,16,22"><Border CornerRadius="16" Background="{DynamicResource Card}"><Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.4" Direction="270"/></Border.Effect></Border>
