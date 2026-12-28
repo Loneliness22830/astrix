@@ -160,7 +160,7 @@ namespace Lumen
             _plus.Content = p; _plus.SetResourceReference(StyleProperty, "BaseButton"); _plus.Height = RowH; _plus.RenderTransform = _plusMove;
             _plus.Click += (s, e) => Owner.OpenTab(Urls.NewTab, true);
             WindowChrome.SetIsHitTestVisibleInChrome(_plus, true); Children.Add(_plus);
-            SizeChanged += (s, e) => { if (e.WidthChanged) Layout(false); };
+            SizeChanged += (s, e) => { if (e.WidthChanged) { Layout(false); foreach (var i in Items) i.Look(); } };
         }
         public TabView Of(Tab t) => Items.FirstOrDefault(i => i.Tab == t);
 
@@ -220,6 +220,7 @@ namespace Lumen
             void Row(TabGroup g) { foreach (var i in Items.Where(i => !i.Tab.Pinned && i.Tab.Group == g)) { bool show = live.Contains(i); Set(i, x, 1, _tab, LineH, show, smooth, fresh); if (show) x += _tab + gap; } }
             Row(null);
             foreach (var g in Owner.Groups) { var h = _heads.First(y => y.Group == g); h.Update(Items.Count(i => i.Tab.Group == g), false); Set(h, x, 1, HeadW(h), LineH, true, smooth, fresh); x += HeadW(h) + gap; Row(g); }
+            foreach (var i in Items) i.Look();
             _plusText.Visibility = Visibility.Collapsed; _plus.Width = 38; _plus.Height = LineH; Slide(_plusMove, TranslateTransform.XProperty, Math.Min(x, Math.Max(0, w - 38)), smooth); Slide(_plusMove, TranslateTransform.YProperty, 1, false);
         }
 

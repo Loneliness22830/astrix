@@ -194,7 +194,7 @@ namespace Lumen
             MainWindow.ToggleFold(); await Task.Delay(600); Shot("compact"); MainWindow.ToggleFold(); await Task.Delay(300);
             foreach (var side in new[] { "right", "top", "bottom" })
             {
-                MainWindow.MoveTabs(side); await Task.Delay(900); await w.Weigh(); await Task.Delay(500); Shot("tabs-" + side);
+                MainWindow.MoveTabs(side); await Task.Delay(900); Shot("tabs-" + side);
                 Check(side + ": сторінка жива", await Js(x3, "window.mark") == "77" && x3.View.IsVisible == x3.Selected);
                 bool flat = side != "right"; var ta = w.Tabs.First(t => !t.Pinned); w.Select(ta); await Task.Delay(300); var pa = Mid(ta); var pb2 = Mid(w.Tabs.Where(t => !t.Pinned && t.Group == null).Last());
                 await Drag(pa, flat ? new System.Windows.Point(pb2.X + 30, pa.Y) : new System.Windows.Point(pa.X, pb2.Y + 6)); Check(side + ": перетягування", w.Tabs.Where(t => !t.Pinned).First() != ta && MainWindow.All.Count == 1, string.Join(",", w.Tabs.Select(t => t.Title)));
