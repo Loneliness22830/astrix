@@ -55,6 +55,10 @@
         <Grid><TextBlock x:Name="hint" Text="{TemplateBinding Tag}" Foreground="{DynamicResource Muted}" FontWeight="Normal" VerticalAlignment="Center" Margin="3,0" IsHitTestVisible="False" Visibility="Collapsed" TextTrimming="CharacterEllipsis"/><ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/></Grid></DockPanel></Border>
         <ControlTemplate.Triggers><Trigger Property="Text" Value=""><Setter TargetName="hint" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key="Bare" TargetType="TextBox">
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="CaretBrush" Value="{DynamicResource Accent}"/><Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border Background="Transparent"><ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Margin="5,0,0,1"/></Border></ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key="Soft" TargetType="Button" BasedOn="{StaticResource BaseButton}">
       <Setter Property="Background" Value="{DynamicResource Field}"/><Setter Property="Padding" Value="16,0,16,1"/><Setter Property="Height" Value="34"/><Setter Property="FontSize" Value="13.5"/><Setter Property="Focusable" Value="True"/>
     </Style>

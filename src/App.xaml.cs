@@ -22,7 +22,7 @@ namespace Lumen
         {
             base.OnStartup(e);
             try { Directory.CreateDirectory(Store.Dir); ProfileOptimization.SetProfileRoot(Store.Dir); ProfileOptimization.StartProfile("startup.jit"); } catch (Exception) { }
-            _pipe = "Lumen." + WindowsIdentity.GetCurrent().User.Value + "." + (uint)Store.Dir.ToLowerInvariant().GetHashCode();
+            _pipe = Profiles.Pipe(Store.Dir);
             _mutex = new Mutex(true, @"Local\" + _pipe, out bool first);
             if (!first && Pass(e.Args)) { Shutdown(); return; }
             Native.SetCurrentProcessExplicitAppUserModelID("Lumen.Browser");
@@ -31,7 +31,7 @@ namespace Lumen
                 Log(a.Exception); a.Handled = true;
                 if (Lumen.MainWindow.All.Count == 0) Shutdown(1);
             };
-            Store.Init(); Downloads.Init();
+            Store.Init(); Downloads.Init(); Profiles.LoadFace();
             SessionEnding += (s, a) => { Quitting = true; Lumen.MainWindow.CaptureSession(); Store.Flush(); };
             Listen();
             Open(e.Args, true);
@@ -57,6 +57,7 @@ namespace Lumen
 
         void Open(string[] args, bool start)
         {
+            if (!start && args.Contains("--quit")) { Quit(); return; }
             bool priv = args.Contains("--private");
             var urls = args.Where(a => !a.StartsWith("--") && Urls.LooksLikeAddress(a)).Select(Urls.Parse).Where(u => !Urls.IsInternal(u)).ToList();
             if (start)

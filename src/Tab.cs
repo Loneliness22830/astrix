@@ -213,6 +213,7 @@ namespace Lumen
             {
                 Loading = false; _ok = e.IsSuccess;
                 Raise(); Visited(); SnapSoon();
+                if (!Private && e.IsSuccess) _ = Profiles.Notice(core);
                 if (_scroll > 0 && e.IsSuccess)
                 {
                     var y = ((int)_scroll).ToString(); _scroll = -1;

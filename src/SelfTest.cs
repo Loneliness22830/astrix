@@ -68,6 +68,8 @@ namespace Lumen
                                 : p == "/popup" ? "<title>Батько</title><a id=a target=_blank rel=opener href=/child>x</a><button id=b onclick=\"window.k=window.open('/child','','width=400,height=300')\">відкрити</button>"
                                 : p == "/film" ? "<title>Фільм</title><video id=v muted style='width:100%'></video><script>window.st='...';(async()=>{const m=new MediaSource();v.src=URL.createObjectURL(m);await new Promise(r=>m.onsourceopen=r);const b=m.addSourceBuffer('video/mp4; codecs=\"avc1.64001f\"');const d=await(await fetch('/seg.mp4')).arrayBuffer();const go=()=>new Promise((r,j)=>{b.onupdateend=r;b.onerror=j;b.appendBuffer(d)});let n=0;try{for(;n<260;n++){b.timestampOffset=n*2;await go();if(n==2)v.play()}st='додано '+n}catch(e){st='межа після '+n+' ('+e.name+')'}})()</script>"
                                 : p == "/frames" ? "<title>Із програвачем</title><h1>кіно</h1><iframe src='http://127.0.0.1:8377/a'></iframe><iframe src='http://127.0.0.1:8377/b'></iframe>"
+                                : p == "/google" ? "<title>Google</title><a href='https://accounts.google.com/SignOutOptions?hl=uk' aria-label='Обліковий запис Google: Тест Тестенко  \n(test@example.com)'><img src='https://lh3.googleusercontent.com/nope=s32-c'></a>"
+                                : p == "/googleout" ? "<title>Google</title><a href='https://accounts.google.com/ServiceLogin?hl=uk'>Увійти</a>"
                                 : p == "/auto" ? "<title>Сама</title><script>setTimeout(()=>window.open('/child'),300)</script>"
                                 : p == "/child" ? "<title>Дитина</title><script>document.title=window.opener?'Дитина з батьком':'Дитина сама'</script>"
                                 : "<title>Сторінка " + p.Trim('/') + "</title><h1>" + p + "</h1><script>window.mark=0</script>";
@@ -139,8 +141,9 @@ namespace Lumen
             await Key(Ctrl, Shift, (byte)'T'); await Until(() => w.Current.Url == B + "c"); Check("Ctrl+Shift+T повертає закриту", w.Tabs.Count == 2 && w.Current.Url == B + "c", w.Current.Url);
             await Until(() => !w.Current.Loading); w.Current.View?.Focus(); await Task.Delay(300);
             var was = w.Current; await Key(Ctrl, Tb); Check("Ctrl+Tab", w.Current != was);
-            w.Current.View?.Focus(); await Task.Delay(200); await Key(Ctrl, (byte)'L'); await Until(() => Palette.Now != null, 3); await Task.Delay(300); Check("Ctrl+L відкриває адресу", Palette.Now?.Box.Input.IsKeyboardFocused == true && Palette.Now.Box.Input.Text == w.Current.Url, Palette.Now?.Box.Input.Text);
-            await Key(Esc); Check("Esc закриває пошук з усього", Palette.Now == null); await Task.Delay(300);
+            w.Current.View?.Focus(); await Task.Delay(200); await Key(Ctrl, (byte)'L'); Check("Ctrl+L ставить курсор у посилання", w.Address.IsKeyboardFocused && w.Address.Text == w.Current.Url && w.Address.SelectedText == w.Current.Url, w.Address.Text);
+            await Type("you"); Check("в адресному рядку є підказки", w.SuggestOpen && w.Address.Text == "youtube.com", w.Address.Text); Shot("address"); await Key(Esc); Check("Esc повертає посилання", !w.SuggestOpen && w.Address.Text == w.Current.Url, w.Address.Text); await Key(Esc); await Task.Delay(300); Check("ще один Esc виходить із поля", !w.Address.IsKeyboardFocused);
+            var here = w.Current; int n1 = w.Tabs.Count; await Click(w.AddressBox); Check("клац відкриває посилання для зміни", w.Address.IsKeyboardFocused && w.Address.SelectedText == here.Url); w.Address.Text = "localhost:8377/a?q=1"; await Key(Enter); await Until(() => here.Url.EndsWith("/a?q=1") && !here.Loading, 8); Check("Enter відкриває в цій самій вкладці", w.Tabs.Count == n1 && here.Url == B + "a?q=1", here.Url); await Task.Delay(300);
             int tc = w.Tabs.Count; await Key(Ctrl, 0x20); await Until(() => Palette.Now != null, 3); await Task.Delay(900); Shot("palette"); Check("Ctrl+Пробіл зі сторінки", Palette.Now != null);
             await Type("hist"); await Key(Esc); await Task.Delay(300); await Key(Ctrl, 0x20); await Task.Delay(500); Palette.Now.Box.Input.Text = "темн"; await Task.Delay(300); Check("знаходить дію за назвою", Palette.Now.Box.List.Items.OfType<OmniItem>().Any(x => x.Title.Contains("тема")) || Theme.Dark); await Key(Esc); await Task.Delay(300);
             w.OpenPalette(); await Task.Delay(500); Palette.Now.Box.Input.Text = "localhost:8377/a"; await Task.Delay(200); await Key(Enter); await Until(() => w.Tabs.Count == tc + 1 && w.Current.Title == "Сторінка a", 8); Check("Enter відкриває сайт у новій вкладці", w.Tabs.Count == tc + 1 && w.Current.Url == B + "a", w.Tabs.Count + " " + w.Current.Url); w.CloseTab(w.Current);
@@ -229,6 +232,17 @@ namespace Lumen
             w.OpenPage(Urls.Load); await Task.Delay(5000); var lp = (LoadPage)w.PageHost.Child; Check("одна вкладка, один рядок", lp.Rows.Count(z => z == "Із програвачем") == 1, "процесів у вкладки: " + parts + "; " + string.Join(" | ", lp.Rows)); Shot("load-one");
             cpu0 = Native.Cpu(Process.GetCurrentProcess().Id); await Task.Delay(6000); Say("     процесор вікна на сторінці навантаження: " + ((Native.Cpu(Process.GetCurrentProcess().Id) - cpu0) / 6000 / Environment.ProcessorCount * 100).ToString("0.00") + "%");
             w.CloseTab(w.Current, false); w.CloseTab(fr, false);
+
+            // профілі
+            var gt = w.OpenTab(B + "google", true); await Until(() => gt.Title == "Google" && !gt.Loading); await Profiles.Notice(gt.Core); Check("чужій сторінці про акаунт не віримо", Profiles.Me.Google == null, Profiles.Me.Google ?? "");
+            await Profiles.Notice(gt.Core, true); await Task.Delay(300); Check("ім'я з акаунта Google", Profiles.Me.Google == "test@example.com" && Profiles.Shown(Profiles.Me) == "Тест Тестенко", Profiles.Me.Google + " / " + Profiles.Me.GoogleName);
+            w.Profile_Click(null, null); await Task.Delay(500); Shot("profile"); w.Panel.IsOpen = false;
+            await Load(gt, B + "googleout"); await Profiles.Notice(gt.Core, true); Check("вихід з акаунта помічено", Profiles.Me.Google == null); w.CloseTab(gt, false);
+            var pid = Profiles.Add("Робота"); Profiles.Open(pid); bool up = false; for (int q = 0; q < 20 && !up; q++) { await Task.Delay(500); up = await Task.Run(() => Profiles.Send(pid, B + "work", 300)); } Check("другий профіль запустився", up);
+            var pdir = Path.Combine(Store.Dir, "Profiles", pid); await Until(() => File.Exists(Path.Combine(pdir, "history.json")) && File.ReadAllText(Path.Combine(pdir, "history.json")).Contains("work"), 20); Shot("profile-window");
+            Check("у другого профілю своя історія", File.ReadAllText(Path.Combine(pdir, "history.json")).Contains("work") && !Store.History.Any(h => h.Url.Contains("work")) && Directory.Exists(Path.Combine(pdir, "Profile")));
+            bool gone = await Profiles.Delete(pid); Check("профіль видалено разом із даними", gone && !Directory.Exists(pdir) && Profiles.All.Count == 1, gone + " " + Profiles.All.Count); Check("основний профіль цілий", Store.History.Count > 3 && File.Exists(Path.Combine(Store.Dir, "history.json")));
+            w.Activate(); Native.SetForegroundWindow(w.Handle); await Task.Delay(500);
 
             // приватне вікно
             var p = MainWindow.NewWindow(true); await Task.Delay(700); Shot("private"); await Load(p.Current, B + "secret"); await Task.Delay(1500);

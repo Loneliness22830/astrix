@@ -87,13 +87,13 @@ namespace Lumen
     class Palette : Window
     {
         public static Palette Now;
-        readonly MainWindow _w; readonly OmniBox _box = new OmniBox(); readonly bool _here; bool _gone;
+        readonly MainWindow _w; readonly OmniBox _box = new OmniBox(); bool _gone;
         readonly UniformGridEx _cards = new UniformGridEx { Margin = new Thickness(0, 6, 0, 0) }; readonly TextBlock _hint = Ui.Note("", 10), _head = Ui.Text("Відкриті вкладки", 13.5, true);
         public OmniBox Box => _box;
 
-        public Palette(MainWindow w, bool here)
+        public Palette(MainWindow w)
         {
-            _w = w; _here = here; Now = this; Owner = w; Title = "Lumen: пошук"; ShowInTaskbar = false; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; UseLayoutRounding = true;
+            _w = w; Now = this; Owner = w; Title = "Lumen: пошук"; ShowInTaskbar = false; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; UseLayoutRounding = true;
             Resources.MergedDictionaries.Add(Theme.Make(w.Private)); SetResourceReference(FontFamilyProperty, "TextFont");
             var o = w.Root.PointToScreen(new Point(0, 0)); WindowStartupLocation = WindowStartupLocation.Manual; Left = o.X / w.Scale; Top = o.Y / w.Scale; Width = w.Root.ActualWidth; Height = w.Root.ActualHeight;
             Background = Brushes.Transparent;
@@ -108,18 +108,17 @@ namespace Lumen
             _box.Children.Insert(1, _head); _box.Children.Insert(2, _cards); card.Child = p;
             var g = new Grid(); g.Children.Add(dim); g.Children.Add(glow); g.Children.Add(card); Content = g;
             _box.Source = q => OmniBox.Find(w, q);
-            _box.Typed += () => { Empty(_box.Input.Text.Trim() == ""); _w.Current?.PrewarmIf(_here); };
+            _box.Typed += () => { Empty(_box.Input.Text.Trim() == ""); _w.Current?.PrewarmIf(false); };
             _box.Picked += Pick; _box.Cancelled += Leave;
             Deactivated += (s, e) => Leave();
-            PreviewKeyDown += (s, e) => { var k = e.Key == Key.System ? e.SystemKey : e.Key; if (Keyboard.Modifiers == ModifierKeys.Control && (k == Key.Space || k == Key.L)) { e.Handled = true; Leave(); } };
+            PreviewKeyDown += (s, e) => { var k = e.Key == Key.System ? e.SystemKey : e.Key; if (Keyboard.Modifiers == ModifierKeys.Control && k == Key.Space) { e.Handled = true; Leave(); } };
             Loaded += (s, e) =>
             {
-                if (here && !w.Current.Internal) _box.Set(w.Current.Url, true);
                 Empty(true); _box.Fill(""); _box.Input.Focus(); Keyboard.Focus(_box.Input);
                 card.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110)));
                 card.RenderTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-10, 0, TimeSpan.FromMilliseconds(160)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
             };
-            _hint.Text = here ? "Enter відкриє в цій вкладці, Alt+Enter у новій" : "Enter відкриє сайт у новій вкладці";
+            _hint.Text = "Enter відкриє сайт у новій вкладці";
         }
 
         void Empty(bool on)
@@ -155,11 +154,11 @@ namespace Lumen
             Leave();
             if (i.Run != null) { _w.Dispatcher.BeginInvoke(i.Run); return; }
             bool fresh = _w.Current == null || _w.Current.Url == Urls.NewTab;
-            if (_here ? !alt : fresh) { _w.Current.Navigate(i.Url); _w.FocusTab(); } else _w.OpenTab(i.Url, true);
+            if (fresh) { _w.Current.Navigate(i.Url); _w.FocusTab(); } else _w.OpenTab(i.Url, true);
         }
         public void Leave() { if (_gone) return; _gone = true; Now = null; Close(); _w.Activate(); _w.FocusTab(); }
 
-        public static void Toggle(MainWindow w, bool here) { if (Now != null) { Now.Leave(); return; } if (w.WindowState == WindowState.Minimized) return; new Palette(w, here).Show(); }
+        public static void Toggle(MainWindow w) { if (Now != null) { Now.Leave(); return; } if (w.WindowState == WindowState.Minimized) return; new Palette(w).Show(); }
     }
     class UniformGridEx : System.Windows.Controls.Primitives.UniformGrid { public UniformGridEx() { Columns = 4; Rows = 1; } }
 }

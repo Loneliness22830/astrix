@@ -46,15 +46,16 @@ namespace Lumen
             if (Private) { PrivateBadge.Visibility = Visibility.Visible; Title = "Lumen: приватне вікно"; }
             All.Add(this); _recent.Insert(0, this);
             SourceInitialized += (s, e) => { Handle = new WindowInteropHelper(this).Handle; Native.Dwm(Handle, 33, 2); PaintFrame(); };
-            Activated += (s, e) => { _recent.Remove(this); _recent.Insert(0, this); };
-            Deactivated += (s, e) => { if (!Ask.Open) Panel.IsOpen = false; };
-            LocationChanged += (s, e) => Panel.IsOpen = false;
+            Activated += (s, e) => { _recent.Remove(this); _recent.Insert(0, this); Profiles.Touch(); };
+            Deactivated += (s, e) => { SuggestPopup.IsOpen = false; if (!Ask.Open) Panel.IsOpen = false; };
+            LocationChanged += (s, e) => SuggestPopup.IsOpen = Panel.IsOpen = false;
             StateChanged += (s, e) => { Fit(); Memory(Current, WindowState == WindowState.Minimized); SessionChanged(); };
-            SizeChanged += (s, e) => Panel.IsOpen = false;
+            SizeChanged += (s, e) => { SuggestPopup.IsOpen = Panel.IsOpen = false; Thin(); };
             PreviewKeyDown += Keys_Down; KeyDown += Keys_Down;
             Closing += OnClosing;
             Store.BookmarksChanged += SyncBar; Downloads.Changed += DownloadsChanged; Updater.Changed += UpdaterChanged;
-            Place(); DownloadsChanged(); UpdaterChanged(); StartScale();
+            InitAddress(); Place(); DownloadsChanged(); UpdaterChanged(); StartScale();
+            Profiles.Changed += ProfileChanged; ShowProfile();
         }
 
         public static MainWindow LastActive(bool? isPrivate) => _recent.FirstOrDefault(w => isPrivate == null || w.Private == isPrivate);
@@ -127,28 +128,30 @@ namespace Lumen
         /// Збирає вікно під вибране розташування вкладок. Самі частини ті самі, міняються лише місця.
         void Build()
         {
-            if (_built == Mode) return;
-            _built = Mode;
-            foreach (var x in new FrameworkElement[] { MenuBtn, NavBtns, AddressBtn, Foot, PageBtns, Shelf, ShelfScroll, Tools, PageTitle }) if (x.Parent is Panel p) p.Children.Remove(x); else if (x.Parent is ContentControl c) c.Content = null;
-            Shelf.Flat = Flat;
+            bool small = Store.Settings.Compact && !Flat; var key = Mode + small;
+            if (_built == key) return;
+            _built = key;
+            foreach (var x in new FrameworkElement[] { MenuBtn, Wordmark, FoldBtn, LoadBtn, FootBtns, GearBtn, ProfileBtn, FootRow, NavBtns, AddressBox, Shelf, ShelfScroll, Tools }) if (x.Parent is Panel p) p.Children.Remove(x); else if (x.Parent is ContentControl c) c.Content = null;
+            Shelf.Flat = Flat; Shelf.VerticalAlignment = Flat ? VerticalAlignment.Center : VerticalAlignment.Top;
             if (Flat)
             {
-                Put(MenuBtn, Mode == "top" ? (Panel)TopRow : Tools, Dock.Left); Put(NavBtns, Tools, Dock.Left); Put(Foot, Tools, Dock.Right); Put(PageBtns, Tools, Dock.Right); Put(AddressBtn, Tools);
-                if (Mode == "top")
-                {
-                    TopRow.Children.Remove(TopFill); TopRow.Children.Add(TopFill); Put(Shelf, TopFill);
-                    Put(Tools, Root); Grid.SetRow(Tools, 1); Grid.SetColumnSpan(Tools, 3); Tools.Margin = new Thickness(8, 2, 8, 8);
-                }
-                else { Put(Tools, TopFill); Tools.Margin = new Thickness(8, 0, 4, 0); Put(Shelf, BottomRow); }
-                AddressBtn.Margin = new Thickness(8, 0, 8, 0); Shelf.VerticalAlignment = VerticalAlignment.Center;
+                Put(MenuBtn, Mode == "top" ? (Panel)TopRow : Tools, Dock.Left); Put(ProfileBtn, Tools, Dock.Left); Put(GearBtn, Tools, Dock.Left);
+                Put(FootBtns, Tools, Dock.Right); Put(LoadBtn, Tools, Dock.Right);
+                if (Mode == "top") { TopRow.Children.Remove(TopFill); TopRow.Children.Add(TopFill); Put(Shelf, TopFill); } else Put(Shelf, BottomRow);
             }
             else
             {
-                Put(MenuBtn, NavRow, Dock.Left); Put(NavBtns, NavRow, Dock.Right); Side.Children.Clear(); Put(NavRow, Side, Dock.Top); Put(AddressBtn, Side, Dock.Top); Put(Foot, Side, Dock.Bottom); ShelfScroll.Content = Shelf; Put(ShelfScroll, Side);
-                Put(PageTitle, TopFill); CapBox.Children.Insert(1, PageBtns);
-                AddressBtn.Margin = new Thickness(0, 10, 0, 14); Shelf.VerticalAlignment = VerticalAlignment.Top;
+                Put(MenuBtn, NavRow, Dock.Left);
+                if (!small) { Put(Wordmark, NavRow, Dock.Left); Put(FoldBtn, NavRow, Dock.Right); Put(LoadBtn, Foot); Put(FootBtns, FootRow, Dock.Right); Put(GearBtn, FootRow, Dock.Right); Put(ProfileBtn, FootRow); Put(FootRow, Foot); }
+                else { Put(FoldBtn, Foot); Put(FootBtns, Foot); Put(GearBtn, Foot); Put(ProfileBtn, Foot); }
+                ShelfScroll.Content = Shelf; Put(ShelfScroll, Side);
             }
-            NavBtns.Margin = new Thickness(0); PageBtns.Margin = new Thickness(0, 0, Flat ? 2 : 10, 0); Foot.Margin = Flat ? new Thickness(0) : new Thickness(2, 10, 0, 0); PageBtns.VerticalAlignment = VerticalAlignment.Center;
+            Put(NavBtns, Tools, Dock.Left); Put(AddressBox, Tools);
+            if (Mode == "top") { Put(Tools, Root); Grid.SetRow(Tools, 1); Grid.SetColumnSpan(Tools, 3); Tools.Margin = new Thickness(8, 2, 8, 8); }
+            else { Put(Tools, TopFill); Tools.Margin = new Thickness(Mode == "left" ? 0 : 8, 0, 2, 0); }
+            ProfileName.Visibility = Flat || small ? Visibility.Collapsed : Visibility.Visible; MemTrack.Width = Flat ? 96 : 140;
+            AddressBox.Margin = new Thickness(8, 0, Mode == "top" ? 8 : 40, 0); Thin();
+            foreach (var b in new[] { GearBtn, FoldBtn, ProfileBtn }) b.HorizontalAlignment = small ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         }
 
         public void Place()
@@ -156,19 +159,18 @@ namespace Lumen
             Build();
             bool flat = Flat, right = Mode == "right", c = Store.Settings.Compact && !flat; var on = _full ? Visibility.Collapsed : Visibility.Visible; var off = Visibility.Collapsed;
             LeftCol.Width = new GridLength(_full || flat || right ? 0 : SideWidth); RightCol.Width = new GridLength(!_full && right ? SideWidth : 0);
-            Side.Visibility = SideGrip.Visibility = flat ? off : on; TopRow.Visibility = Bars.Visibility = on; BottomRow.Visibility = Mode == "bottom" ? on : off; Tools.Visibility = flat ? on : off;
+            Side.Visibility = SideGrip.Visibility = flat ? off : on; TopRow.Visibility = Bars.Visibility = on; BottomRow.Visibility = Mode == "bottom" ? on : off; Tools.Visibility = on;
             Grid.SetColumn(Side, right ? 2 : 0); Grid.SetRow(Side, right ? 1 : 0); Grid.SetRowSpan(Side, right ? 4 : 5);
             Grid.SetColumn(SideGrip, right ? 2 : 0); SideGrip.HorizontalAlignment = right ? HorizontalAlignment.Left : HorizontalAlignment.Right; SideGrip.Margin = new Thickness(right ? -3 : 0, 44, right ? 0 : -3, 10);
-            Grid.SetColumn(TopRow, flat || right ? 0 : 1); Grid.SetColumnSpan(TopRow, flat ? 3 : right ? 3 : 1); TopRow.Height = Mode == "top" ? 44 : Mode == "bottom" ? 52 : 38;
+            Grid.SetColumn(TopRow, flat || right ? 0 : 1); Grid.SetColumnSpan(TopRow, flat ? 3 : right ? 3 : 1); TopRow.Height = Mode == "top" ? 44 : 52;
             Bars.Margin = new Thickness(flat || right ? 10 : 0, 0, right ? 2 : 10, 0);
             Stage.Margin = _full ? new Thickness(0) : new Thickness(flat || right ? 10 : 0, 0, right ? 2 : 10, Mode == "bottom" ? 8 : 10);
             Glow.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left; Glow.VerticalAlignment = Mode == "top" ? VerticalAlignment.Top : Mode == "bottom" ? VerticalAlignment.Bottom : VerticalAlignment.Center; Glow.Margin = flat ? new Thickness(120, -330, 0, -330) : right ? new Thickness(0, 0, -240, 0) : new Thickness(-240, 0, 0, 0);
 
-            var show = c ? off : Visibility.Visible;
-            Shelf.Compact = c; NavBtns.Visibility = AddressText.Visibility = AddressKey.Visibility = LoadBtn.Visibility = show; FoldBtn.Visibility = flat ? off : Visibility.Visible;
+            Shelf.Compact = c;
             Side.Margin = new Thickness(c ? 10 : right ? 8 : 12, right ? 0 : 8, c ? 10 : right ? 12 : 8, 10);
-            FootBtns.Orientation = c ? Orientation.Vertical : Orientation.Horizontal; Grid.SetColumnSpan(FootBtns, c ? 2 : 1); Grid.SetColumn(FootBtns, c ? 0 : 1); FootBtns.HorizontalAlignment = c ? HorizontalAlignment.Center : HorizontalAlignment.Right;
-            MenuBtn.HorizontalAlignment = HorizontalAlignment.Left; MenuBtn.Margin = new Thickness(c ? 7 : Mode == "top" ? 8 : 0, 0, flat ? 4 : 0, 0);
+            FootBtns.Orientation = c ? Orientation.Vertical : Orientation.Horizontal; FootBtns.HorizontalAlignment = c ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+            MenuBtn.HorizontalAlignment = HorizontalAlignment.Left; MenuBtn.Margin = new Thickness(c ? 7 : Mode == "top" ? 8 : 0, 0, flat ? 4 : 0, 0); NavRow.Margin = new Thickness(0, 0, 0, 12);
             FoldBtn.Content = c != right ? "\uE76C" : "\uE76B"; FoldBtn.ToolTip = c ? "Розгорнути полицю (Ctrl+B)" : "Згорнути полицю (Ctrl+B)";
             var chrome = WindowChrome.GetWindowChrome(this); double cap = _full ? 0 : TopRow.Height;
             if (chrome == null || chrome.CaptionHeight != cap || chrome.IsFrozen) WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = cap, ResizeBorderThickness = new Thickness(_full ? 0 : 6), GlassFrameThickness = new Thickness(1), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
@@ -388,14 +390,12 @@ namespace Lumen
         {
             var t = Current;
             if (t == null) return;
-            Title = t.Title + (Private ? " (приватне)" : "") + " – Lumen";
+            Title = t.Title + (Private ? " (приватне)" : Profiles.Now != Profiles.Main ? " (" + Profiles.Shown(Profiles.Me) + ")" : "") + " – Lumen";
             BackBtn.IsEnabled = t.CanBack; FwdBtn.IsEnabled = t.CanForward; ReloadBtn.IsEnabled = !t.Internal;
             ReloadBtn.Content = t.Loading ? "\uE711" : "\uE72C"; ReloadBtn.ToolTip = t.Loading ? "Зупинити (Esc)" : "Оновити (F5)";
             bool http = t.Url.StartsWith("http://"), local = Urls.Host(t.Url) == "localhost";
-            AddressText.Text = t.Internal ? "Знайти або відкрити" : Urls.IsWeb(t.Url) ? Urls.Host(t.Url) : Urls.Pretty(t.Url);
-            AddressText.SetResourceReference(TextBlock.ForegroundProperty, t.Internal ? "Muted" : "Text"); PageTitle.Text = t.Internal ? "" : t.Title;
-            LockIcon.Text = t.Internal ? "\uE721" : http ? "\uE7BA" : t.Url.StartsWith("https://") ? "\uE72E" : "\uE7C3"; AddressKey.Text = http && !local ? "без захисту" : "Ctrl+L";
-            AddressKey.SetResourceReference(TextBlock.ForegroundProperty, http && !local ? "Danger" : "Muted");
+            ShowAddress(t, http && !local);
+            LockIcon.Text = t.Internal ? "\uE721" : http ? "\uE7BA" : t.Url.StartsWith("https://") ? "\uE72E" : "\uE7C3";
             LockIcon.SetResourceReference(TextBlock.ForegroundProperty, http ? "Danger" : "Muted");
             LockIcon.ToolTip = http ? "З'єднання без захисту: не вводьте тут паролі й картки" : t.Url.StartsWith("https://") ? "Захищене з'єднання" : null;
             bool web = Urls.IsWeb(t.Url);
@@ -435,9 +435,60 @@ namespace Lumen
 
         // ---------- пошук з усього ----------
 
-        void Address_Click(object s, RoutedEventArgs e) => Palette.Toggle(this, true);
-        public void FocusAddress() { if (_full) SetFullScreen(false, false); Palette.Toggle(this, true); }
-        public void OpenPalette() { if (_full) SetFullScreen(false, false); Palette.Toggle(this, false); }
+        readonly OmniBox _bar = new OmniBox();
+        public TextBox Address => _bar.Input;
+        public bool SuggestOpen => SuggestPopup.IsOpen;
+
+        void InitAddress()
+        {
+            _bar.Children.Remove(_bar.List); _bar.List.Margin = new Thickness(0); SuggestHost.Child = _bar.List;
+            var i = _bar.Input; i.SetResourceReference(StyleProperty, "Bare"); i.Height = 34; i.FontSize = 14; i.FontWeight = FontWeights.Normal; i.Opacity = 0; AddressSlot.Children.Add(_bar);
+            _bar.Source = q => q.Trim() == "" ? new List<OmniItem>() : OmniBox.Find(this, q);
+            _bar.Typed += () => { SuggestPopup.IsOpen = _bar.List.Items.Count > 0; Current?.Prewarm(); };
+            _bar.Cancelled += () => { if (SuggestPopup.IsOpen) { SuggestPopup.IsOpen = false; Refill(); } else Leave(); };
+            _bar.Picked += (x, alt) =>
+            {
+                SuggestPopup.IsOpen = false;
+                if (x.Run != null) { Leave(); Dispatcher.BeginInvoke(x.Run); }
+                else if (alt) OpenTab(x.Url, true);
+                else { Current?.Navigate(x.Url); Leave(); }
+            };
+            i.GotKeyboardFocus += (s, e) => { if (!(e.OldFocus is ContextMenu || e.OldFocus is MenuItem)) Refill(); i.Opacity = 1; AddressView.Visibility = Visibility.Hidden; AddressBox.SetResourceReference(Border.BorderBrushProperty, "Accent"); };
+            i.LostKeyboardFocus += (s, e) =>
+            {
+                if (e.NewFocus is ContextMenu || e.NewFocus is MenuItem) return;      // меню «Копіювати, Вставити»
+                SuggestPopup.IsOpen = false; i.Opacity = 0; AddressView.Visibility = Visibility.Visible; AddressBox.BorderBrush = Brushes.Transparent;
+            };
+            // Перший клац виділяє все посилання, наступні ставлять курсор
+            i.PreviewMouseLeftButtonDown += (s, e) => { if (!i.IsKeyboardFocused) { i.Focus(); e.Handled = true; } };
+            AddressBox.MouseLeftButtonDown += (s, e) => { if (!i.IsKeyboardFocused && !PageBtns.IsMouseOver) i.Focus(); };
+        }
+        void Thin() => LoadBtn.Visibility = Flat && ActualWidth > 0 && ActualWidth < 940 ? Visibility.Collapsed : Visibility.Visible;
+        void Refill() { _bar.List.ItemsSource = null; _bar.Set(Current == null || Current.Internal ? "" : Current.Url, true); }
+        void Leave() { Root.Focusable = true; Keyboard.ClearFocus(); Root.Focus(); FocusTab(); }
+
+        /// Повне посилання; назву сайту видно яскравіше, щоб одразу помітити підробку
+        void ShowAddress(Tab t, bool unsafeSite)
+        {
+            AddressView.Inlines.Clear();
+            void Run(string x, string color) { var r = new System.Windows.Documents.Run(x); r.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, color); AddressView.Inlines.Add(r); }
+            if (t.Internal) { Run("Введіть адресу або шукайте в Google", "Muted"); return; }
+            if (unsafeSite) Run("Незахищено   ", "Danger");
+            var full = Urls.Pretty(t.Url); int cut = full.IndexOfAny(new[] { '/', '?', '#' }, full.StartsWith("http://") ? 7 : 0);
+            if (!Urls.IsWeb(t.Url) || cut < 0) { Run(full, "Text"); return; }
+            Run(full.Substring(0, cut), "Text"); Run(full.Substring(cut), "Muted");
+        }
+
+        public void FocusAddress() { if (_full) SetFullScreen(false, false); Activate(); if (Address.IsKeyboardFocused) Address.SelectAll(); else { Address.Focus(); Keyboard.Focus(Address); } }
+        public void OpenPalette() { if (_full) SetFullScreen(false, false); Palette.Toggle(this); }
+
+        void Gear_Click(object s, RoutedEventArgs e) => OpenPage(Urls.Settings);
+        public void Profile_Click(object s, RoutedEventArgs e) => Toggle(ProfileBtn, () => Profiles.Card(this, () => Panel.IsOpen = false), 340);
+        void ProfileChanged() => Dispatcher.BeginInvoke(new Action(ShowProfile));
+        void ShowProfile()
+        {
+            var me = Profiles.Me; Avatar.Content = Profiles.Avatar(me, 30); ProfileName.Text = Profiles.Shown(me); ProfileBtn.ToolTip = "Профіль: " + Profiles.Shown(me) + (me.Google != null ? "\n" + me.Google : ""); SyncBar();
+        }
 
         internal List<OmniItem> Actions()
         {
@@ -454,6 +505,7 @@ namespace Lumen
                 A("\uE78B", "Нове вікно", "Ctrl+N", () => NewWindow(false)),
                 A("\uE9D9", "Навантаження: пам'ять і процесор", "Shift+Esc", () => OpenPage(Urls.Load)),
                 A("\uE713", "Налаштування", "", () => OpenPage(Urls.Settings)),
+                A("\uE77B", "Профілі та акаунт Google", "", () => Profile_Click(null, null)),
                 A("\uE790", Theme.Dark ? "Світла тема" : "Темна тема", "", () => { Store.Settings.Theme = Theme.Dark ? "light" : "dark"; Store.SaveSettings(); App.ApplyTheme(); }),
                 A("\uE8AB", "Вкладки зліва", "", () => MoveTabs("left")), A("\uE8AB", "Вкладки справа", "", () => MoveTabs("right")), A("\uE8AB", "Вкладки зверху", "", () => MoveTabs("top")), A("\uE8AB", "Вкладки знизу", "", () => MoveTabs("bottom")),
                 A("\uE740", "На весь екран", "F11", () => SetFullScreen(!_full, false)),
@@ -537,7 +589,7 @@ namespace Lumen
                 else Current?.Reload();
             });
         }
-        public void ViewFocused() { Panel.IsOpen = false; if (_menu != null) _menu.IsOpen = false; }
+        public void ViewFocused() { SuggestPopup.IsOpen = false; Panel.IsOpen = false; if (_menu != null) _menu.IsOpen = false; }
 
         // ---------- меню ----------
 
@@ -630,7 +682,7 @@ namespace Lumen
         {
             PanelBody.Child = body; PanelBody.Width = width;
             Panel.PlacementTarget = target;
-            bool side = Side.IsAncestorOf(target); Panel.Placement = side && target != MenuBtn ? PlacementMode.Top : PlacementMode.Bottom; Panel.HorizontalOffset = target == MenuBtn || side && Mode == "left" ? -30 : -width + 40; Panel.IsOpen = true;
+            bool side = Side.IsAncestorOf(target); Panel.Placement = side && target != MenuBtn ? PlacementMode.Top : PlacementMode.Bottom; Panel.HorizontalOffset = target == MenuBtn || target == ProfileBtn && Mode != "right" || side && Mode == "left" ? -30 : -width + 40; Panel.IsOpen = true;
             PanelBody.Focus(); Keyboard.Focus(PanelBody);
         }
         void Toggle(UIElement target, Func<UIElement> make, double width = 380) { if (Panel.IsOpen && Panel.PlacementTarget == target) Panel.IsOpen = false; else ShowPanel(target, make(), width); }
@@ -821,7 +873,7 @@ namespace Lumen
             if (!App.Quitting && !Private && All.Count(w => !w.Private) == 1 && !_merged) { CaptureSession(); Store.SaveSession(); }
             else if (!Private && !App.Quitting && !_merged) foreach (var t in Tabs.Where(t => t.Url != Urls.NewTab)) _closed.Add(new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.Pinned });
             All.Remove(this); _recent.Remove(this);
-            Store.BookmarksChanged -= SyncBar; Downloads.Changed -= DownloadsChanged; Updater.Changed -= UpdaterChanged;
+            Store.BookmarksChanged -= SyncBar; Downloads.Changed -= DownloadsChanged; Updater.Changed -= UpdaterChanged; Profiles.Changed -= ProfileChanged;
             StopFind();
             foreach (var t in Tabs.ToList()) t.Close();
             Tabs.Clear();

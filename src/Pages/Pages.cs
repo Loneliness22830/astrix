@@ -233,7 +233,7 @@ namespace Lumen
                 row.MouseUp += (s, e) => { if (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers != ModifierKeys.Control) W.Current?.Navigate(b.Url); else if (e.ChangedButton != MouseButton.Right) W.OpenTab(b.Url, false); };
                 _l.Children.Add(item);
             }
-            if (_l.Children.Count == 0) _l.Children.Add(Ui.Note(q != "" ? "Нічого не знайдено." : "Закладок поки немає. Відкрийте сайт і натисніть зірочку вгорі праворуч або Ctrl+D."));
+            if (_l.Children.Count == 0) _l.Children.Add(Ui.Note(q != "" ? "Нічого не знайдено." : "Закладок поки немає. Відкрийте сайт і натисніть зірочку в адресному рядку або Ctrl+D."));
         }
         void Edit(Site b)
         {
@@ -341,6 +341,7 @@ namespace Lumen
         {
             var s = Store.Settings; _l.Children.Clear();
             Title("Загальне");
+            var who = Profiles.Me; Row("Профіль: " + Profiles.Shown(who), who.Google ?? "Свої вкладки, закладки, історія, паролі та входи на сайти. Акаунт Google не підключено.", Ui.Button("Керувати", "Soft", () => W.Profile_Click(null, null)));
             if (IsDefault()) Row("Браузер за замовчуванням", "Посилання з інших програм відкриваються в Lumen.", Ui.Glyph("\uE73E", 18, "Accent"));
             else Row("Браузер за замовчуванням", "Відкриються налаштування Windows: виберіть Lumen і натисніть «Зробити стандартним».", Ui.Button("Зробити основним", "Primary", MakeDefault));
             Row("Відкривати вкладки з минулого разу", null, Sw(s.Restore, v => s.Restore = v));
@@ -350,7 +351,7 @@ namespace Lumen
             Title("Пам'ять");
             Row("Присипляти вкладки", "Якщо вкладку не чіпали стільки хвилин, вона звільняє пам'ять. Закріплені вкладки, музика, завантаження й недописаний текст не засинають.", Choice(s.SleepMinutes, v => s.SleepMinutes = v, ("5", 5), ("10", 10), ("30", 30), ("Ніколи", 0)));
             Title("Захист");
-            Row("Блокувати рекламу й трекери", s.AdAllow.Count > 0 ? "Вимкнено на сайтах: " + string.Join(", ", s.AdAllow) : "uBlock Origin Lite, працює на всіх сайтах. Для окремого сайту вимикається щитом угорі праворуч.", Sw(s.AdBlock, v => _ = Guard.Switch(v)));
+            Row("Блокувати рекламу й трекери", s.AdAllow.Count > 0 ? "Вимкнено на сайтах: " + string.Join(", ", s.AdAllow) : "uBlock Origin Lite, працює на всіх сайтах. Для окремого сайту вимикається щитом в адресному рядку.", Sw(s.AdBlock, v => _ = Guard.Switch(v)));
             Row("Очистити дані", "Історія, файли cookie й кеш. На сайтах доведеться увійти знову. Закладки й паролі залишаться.", Ui.Button("Очистити", "Soft", Clear));
             Title("Оновлення");
             Upd();

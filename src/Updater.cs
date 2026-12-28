@@ -138,7 +138,7 @@ namespace Lumen
                 var dirNow = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
                 if (Downloads.Any && !Ask.Show(MainWindow.LastActive(null), "Завантаження ще триває", "Якщо оновитися зараз, файл не довантажиться.", "Оновити", "Зачекати")) { Changed?.Invoke(); return; }
                 Process.Start(new ProcessStartInfo(file, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1 /DIR=\"" + dirNow + "\"") { UseShellExecute = true });
-                Downloads.CancelAll(); App.Quit();
+                Profiles.QuitOthers(); Downloads.CancelAll(); App.Quit();
             }
             catch (Exception ex) { App.Log(ex); _progress = -1; _error = "Не вдалося оновити: " + ex.Message; Changed?.Invoke(); }
         }

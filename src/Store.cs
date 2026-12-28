@@ -39,14 +39,10 @@ namespace Lumen
         public string Notes { get; set; }
     }
 
-    /// Усі дані лежать у %LocalAppData%\Lumen на цьому комп'ютері й нікуди не надсилаються.
+    /// Усі дані профілю лежать у %LocalAppData%\Lumen на цьому комп'ютері й нікуди не надсилаються.
     static class Store
     {
-        public static readonly string Dir =
-#if SELFTEST
-            Environment.GetEnvironmentVariable("LUMEN_DATA") ??
-#endif
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumen");
+        public static readonly string Dir = Profiles.Dir;
 
         public static Settings Settings;
         public static List<Site> Bookmarks, Favorites;
