@@ -200,17 +200,21 @@ namespace Lumen
             // друга копія програми передає посилання першій
             int c0 = w.Tabs.Count; Process.Start(new ProcessStartInfo(typeof(App).Assembly.Location, B + "link") { UseShellExecute = false }); await Until(() => w.Tabs.Count == c0 + 1, 12); Check("посилання з іншої програми відкривається тут", w.Tabs.Count == c0 + 1 && w.Current.Url == B + "link", w.Current.Url);
 
+            // Диспетчер завдань
+            Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }); await Task.Delay(7000); Shot("taskmgr"); foreach (var tm in Process.GetProcessesByName("Taskmgr")) try { tm.Kill(); } catch (Exception) { }
+
             // справжні сайти
             if (Environment.GetEnvironmentVariable("LUMEN_SITES") != null)
             {
                 foreach (var t in w.Tabs.ToList()) if (w.Tabs.Count > 1) w.CloseTab(t, false);
                 var one = w.Current; if (one.Pinned) w.Pin(one, false);
-                var sites = new[] { "https://www.google.com/search?q=lumen", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://web.telegram.org/k/", "https://www.tiktok.com/explore" };
+                var sites = new[] { "https://uk.wikipedia.org/wiki/%D0%A1%D0%B2%D1%96%D1%82%D0%BB%D0%BE", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://web.telegram.org/k/", "https://www.tiktok.com/explore" };
                 var tabs = new List<Tab>(); bool first = true;
                 foreach (var u in sites) { var sw = Stopwatch.StartNew(); var t = first ? one : w.OpenTab(Urls.NewTab, true); first = false; tabs.Add(t); await Load(t, u); Say("     " + Urls.Host(u) + ": завантажено за " + sw.ElapsedMilliseconds + " мс, назва «" + t.Title + "»"); await Task.Delay(6000); Shot("site-" + Urls.Host(u)); }
                 w.Select(one); await Task.Delay(40000); Say("     Пам'ять, 4 сайти відкрито: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail());
                 foreach (var t in tabs) await t.Freeze(); await Task.Delay(15000); Say("     Пам'ять, 3 із 4 завмерли: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail());
-                foreach (var t in tabs) if (!t.Selected) await t.Sleep(true); await Task.Delay(8000); Say("     Пам'ять, 3 із 4 сплять: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail()); Shot("asleep");
+                foreach (var t in tabs) if (!t.Selected) Say("     сон " + Urls.Host(t.Url) + ": " + await t.Sleep(true));
+                foreach (var sec in new[] { 5, 25, 45 }) { await Task.Delay(sec * 1000); Say("     Пам'ять, 3 із 4 сплять, ще +" + sec + " с: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail()); } Shot("asleep");
                 foreach (var t in tabs.Skip(1)) w.CloseTab(t, false);
                 w.Select(one); one.Navigate(B + "a"); await Task.Delay(1500);
                 var y1 = w.OpenTab(B + "y1", true); w.OpenTab(B + "y2", true); await Task.Delay(1500); w.Pin(y1, true);

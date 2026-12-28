@@ -32,7 +32,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
       - name: Перевірка програми
         if: "!contains(github.event.head_commit.message, '[quick]')"
-        timeout-minutes: 9
+        timeout-minutes: 12
         continue-on-error: true
         shell: cmd
         run: powershell -ExecutionPolicy Bypass -File tools/ci-test.ps1 app

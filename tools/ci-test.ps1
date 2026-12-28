@@ -12,7 +12,7 @@ function Run($stage, $limit) {
   if (-not $p.WaitForExit($limit * 1000)) { "FAIL завис на етапі $stage" | Out-File "$out\hang$stage.txt" -Encoding utf8; Stop-Process $p -Force }
   if (Test-Path "$out\selftest.txt") { Move-Item "$out\selftest.txt" "$out\test$stage.txt" -Force }
 }
-Run 1 420
+Run 1 560
 Run 2 60
 Copy-Item "$env:LUMEN_DATA\errors.log" "$out\errors.txt" -ErrorAction SilentlyContinue
 Remove-Item Env:LUMEN_DATA
@@ -50,7 +50,7 @@ if ($part -eq 'chrome') {
 $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
 if (Test-Path $chrome) {
   $ud = "$env:TEMP\chrome-data"
-  Start-Process $chrome "--user-data-dir=`"$ud`" --no-first-run --no-default-browser-check https://www.google.com/search?q=lumen https://www.youtube.com/watch?v=aqz-KE-bpKQ https://web.telegram.org/k/ https://www.tiktok.com/explore"
+  Start-Process $chrome "--user-data-dir=`"$ud`" --no-first-run --no-default-browser-check https://uk.wikipedia.org/wiki/%D0%A1%D0%B2%D1%96%D1%82%D0%BB%D0%BE https://www.youtube.com/watch?v=aqz-KE-bpKQ https://web.telegram.org/k/ https://www.tiktok.com/explore"
   Start-Sleep 65
   $c = Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object Name -like 'chrome*'; $m = ($c | Measure-Object WorkingSetPrivate -Sum).Sum/1MB
   "Chrome, ті самі 4 сайти: $([math]::Round($m)) МБ: $(($c | ForEach-Object { [math]::Round($_.WorkingSetPrivate/1MB) } | Sort-Object -Descending) -join ', ')" | Out-File "$out\chrome.txt" -Encoding utf8
