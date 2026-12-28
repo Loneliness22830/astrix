@@ -116,7 +116,7 @@ namespace Lumen
         {
             Children.Add(_s);
             var p = new StackPanel { MaxWidth = 520, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(30, 0, 30, 90) };
-            var g = Ui.Glyph("\uE727", 34, "Accent"); g.HorizontalAlignment = HorizontalAlignment.Left; p.Children.Add(g);
+            var g = Ui.Glyph("\uED1A", 34, "Accent"); g.HorizontalAlignment = HorizontalAlignment.Left; p.Children.Add(g);
             var t = Ui.Text("Приватне вікно", 28, true); t.Margin = new Thickness(0, 14, 0, 4); p.Children.Add(t);
             foreach (var x in new[] { "Історія, пошуки, паролі й файли cookie зникнуть, коли закриєте всі приватні вікна.", "Завантажені файли й додані закладки залишаться.", "Сайти, ваш провайдер і роботодавець усе одно можуть бачити, що ви відвідуєте." })
             { var n = Ui.Note(x, 9); n.FontSize = 14.5; n.LineHeight = 21; p.Children.Add(n); }
@@ -129,7 +129,7 @@ namespace Lumen
 
     abstract class ListPage : Border, IPage
     {
-        protected readonly MainWindow W; protected readonly DockPanel Body = new DockPanel(); protected readonly DockPanel Head = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
+        protected readonly MainWindow W; protected readonly DockPanel Body = new DockPanel(); protected readonly DockPanel Head = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 18) };
         protected ListPage(MainWindow w, string title)
         {
             W = w; CornerRadius = new CornerRadius(12); SetResourceReference(BackgroundProperty, "Surface");
@@ -152,33 +152,23 @@ namespace Lumen
 
     class HistoryPage : ListPage
     {
-        class Row { public Visit V; public string Day; }
+        class Row { public Visit V; public string Day; public HistoryPage Page; }
         readonly TextBox _q; readonly ListBox _l = List(); readonly TextBlock _none = Ui.Note("");
         public HistoryPage(MainWindow w) : base(w, "Історія")
         {
             Side(Ui.Button("Очистити історію", "Soft", () => { if (Ask.Show(W, "Очистити історію?", "Список відвіданих сайтів зникне назавжди. Закладки й паролі залишаться.", "Очистити", "Скасувати")) { Store.History.Clear(); Store.SaveHistory(); Refresh(); } }));
             _q = SearchBox("Шукати в історії", Fill);
             DockPanel.SetDock(_none, Dock.Top); Body.Children.Add(_none); Body.Children.Add(_l);
-            _l.ItemTemplateSelector = new Pick(this);
-        }
-        class Pick : DataTemplateSelector
-        {
-            readonly HistoryPage _p; public Pick(HistoryPage p) { _p = p; }
-            public override DataTemplate SelectTemplate(object item, DependencyObject c)
-            {
-                var f = new FrameworkElementFactory(typeof(RowView)); f.SetValue(RowView.PageProperty, _p);
-                return new DataTemplate { VisualTree = f };
-            }
+            _l.ItemTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(RowView)) };
         }
         class RowView : DockPanel
         {
-            public static readonly DependencyProperty PageProperty = DependencyProperty.Register("Page", typeof(HistoryPage), typeof(RowView));
-            public RowView() { DataContextChanged += (s, e) => Build(); Background = Brushes.Transparent; Loaded += (s, e) => Build(); }
+            public RowView() { DataContextChanged += (s, e) => Build(); Background = Brushes.Transparent; }
             Row _built;
             void Build()
             {
-                var r = DataContext as Row; var page = (HistoryPage)GetValue(PageProperty);
-                if (r == null || page == null || _built == r) return;
+                var r = DataContext as Row; var page = r?.Page;
+                if (r == null || _built == r) return;
                 _built = r; Children.Clear(); Cursor = null;
                 if (r.Day != null) { var d = Ui.Text(r.Day, 14.5, true); d.Margin = new Thickness(0, 12, 0, 2); Children.Add(d); return; }
                 var time = Ui.Note(Store.Local(r.V.Time).ToString("HH:mm"), 0); time.Width = 52; time.VerticalAlignment = VerticalAlignment.Center; Children.Add(time);
@@ -195,7 +185,7 @@ namespace Lumen
             {
                 base.OnMouseUp(e);
                 var r = DataContext as Row; if (r?.V == null || e.Handled) return;
-                var w = ((HistoryPage)GetValue(PageProperty)).W;
+                var w = r.Page.W;
                 if (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers != ModifierKeys.Control) w.Current?.Navigate(r.V.Url);
                 else if (e.ChangedButton != MouseButton.Right) w.OpenTab(r.V.Url, false);
             }
@@ -210,8 +200,8 @@ namespace Lumen
                 var hay = ((v.Title ?? "") + " " + Urls.Pretty(v.Url)).ToLowerInvariant();
                 if (words.Any(x => hay.IndexOf(x, StringComparison.Ordinal) < 0)) continue;
                 var d = Store.Local(v.Time).Date;
-                if (d != day) { day = d; rows.Add(new Row { Day = d == DateTime.Today ? "Сьогодні" : d == DateTime.Today.AddDays(-1) ? "Учора" : d.ToString("d MMMM, dddd", Uk) }); }
-                rows.Add(new Row { V = v });
+                if (d != day) { day = d; rows.Add(new Row { Page = this, Day = d == DateTime.Today ? "Сьогодні" : d == DateTime.Today.AddDays(-1) ? "Учора" : d.ToString("d MMMM, dddd", Uk) }); }
+                rows.Add(new Row { Page = this, V = v });
             }
             _l.ItemsSource = rows;
             _none.Text = rows.Count > 0 ? "" : words.Length > 0 ? "Нічого не знайдено." : "Тут з'являться сайти, які ви відвідали. Історія зберігається лише на цьому комп'ютері.";
@@ -356,7 +346,7 @@ namespace Lumen
             var s = Store.Settings; _l.Children.Clear();
             Title("Загальне");
             if (IsDefault()) Row("Браузер за замовчуванням", "Посилання з інших програм відкриваються в Lumen.", Ui.Glyph("\uE73E", 18, "Accent"));
-            else Row("Браузер за замовчуванням", "Відкриються налаштування Windows: виберіть Lumen і натисніть «Зробити стандартним».", Ui.Button("Зробити", "Primary", MakeDefault));
+            else Row("Браузер за замовчуванням", "Відкриються налаштування Windows: виберіть Lumen і натисніть «Зробити стандартним».", Ui.Button("Зробити основним", "Primary", MakeDefault));
             Row("Відкривати вкладки з минулого разу", null, Sw(s.Restore, v => s.Restore = v));
             Row("Показувати панель закладок", "Ctrl+Shift+B", Sw(s.ShowBar, v => { s.ShowBar = v; foreach (var w in MainWindow.All) w.DrawBar(); }));
             Row("Тема", null, Choice(s.Theme, v => { s.Theme = v; App.ApplyTheme(); }, ("Темна", "dark"), ("Світла", "light"), ("Як у Windows", "auto")));

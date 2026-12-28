@@ -27,6 +27,24 @@ namespace Lumen
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);
 
+        [StructLayout(LayoutKind.Sequential)] struct MEM { public int cb, faults; public UIntPtr peakWs, ws, a, b, c, d, pagefile, peakPagefile, priv, privWs; public ulong shared; }
+        [DllImport("psapi.dll")] static extern bool GetProcessMemoryInfo(IntPtr h, ref MEM m, int size);
+        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        /// Стільки ж, скільки показує Диспетчер завдань
+        public static long Memory(int pid)
+        {
+            var h = OpenProcess(0x1000, false, pid);
+            if (h == IntPtr.Zero) return 0;
+            try
+            {
+                var m = new MEM(); m.cb = Marshal.SizeOf(m);
+                if (GetProcessMemoryInfo(h, ref m, m.cb)) return (long)m.privWs;
+                m.cb = m.cb - 16; return GetProcessMemoryInfo(h, ref m, m.cb) ? (long)m.priv : 0;
+            }
+            finally { CloseHandle(h); }
+        }
+
         public const uint NOSIZE = 1, NOMOVE = 2, NOZORDER = 4, NOACTIVATE = 16, FRAMECHANGED = 32;
 
         public static void Dwm(IntPtr h, int attr, int v) { try { DwmSetWindowAttribute(h, attr, ref v, 4); } catch (Exception) { } }

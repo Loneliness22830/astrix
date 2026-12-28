@@ -22,13 +22,21 @@ namespace Lumen
             return CoreWebView2Environment.CreateAsync(null, Path.Combine(Store.Dir, "Profile"), o);
         }
 
+#if SELFTEST
+        public static async Task<string> Detail()
+        {
+            var l = new List<string> { "вікно " + Native.Memory(Process.GetCurrentProcess().Id) / 1048576 };
+            foreach (var p in (await _env).GetProcessInfos()) l.Add(p.Kind + " " + Native.Memory(p.ProcessId) / 1048576);
+            return string.Join(", ", l);
+        }
+#endif
         // Пам'ять, яку програма й усі її процеси рушія тримають лише для себе
         public static async Task<long> MemoryMb()
         {
             var ids = new List<int> { Process.GetCurrentProcess().Id };
             if (_env != null) try { ids.AddRange((await _env).GetProcessInfos().Select(p => p.ProcessId)); } catch (Exception) { }
             long sum = 0;
-            foreach (var id in ids) try { using (var p = Process.GetProcessById(id)) sum += p.PrivateMemorySize64; } catch (Exception) { }
+            foreach (var id in ids) sum += Native.Memory(id);
             return sum / 1048576;
         }
     }

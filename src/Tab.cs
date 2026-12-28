@@ -58,6 +58,8 @@ namespace Lumen
             }
         }
 
+        public void Begin(string page) { Url = page; Title = PageTitle(page); Raise(); }
+
         public void Restore(SavedTab s)
         {
             Url = s.Url; Pinned = s.Pinned;
@@ -230,8 +232,9 @@ namespace Lumen
             core.DownloadStarting += (s, e) =>
             {
                 Downloads.Start(this, e);
-                Loading = false; Raise();
-                Window?.DownloadStarted();
+                Loading = false;
+                if (_committed && !Internal) { Url = core.Source; Title = core.DocumentTitle; Icon = Icons.Get(Url); }
+                Raise(); Window?.DownloadStarted();
                 // Вкладка, яка відкрилася лише заради файлу, більше не потрібна
                 if (!_committed && Window != null && Window.Tabs.Count > 1) { var w = Window; w.Dispatcher.BeginInvoke(new Action(() => w.CloseTab(this, false))); }
                 else if (!_committed && !Internal) ShowInternal(_start ?? Urls.NewTab);
@@ -296,6 +299,14 @@ namespace Lumen
             _scroll = keep; Asleep = true; Loading = false; Audio = false;
             Raise();
             return true;
+        }
+
+        /// Перший крок до сну: сторінка завмирає, але лишається в пам'яті й оживає миттєво
+        public async Task Freeze()
+        {
+            var c = Core;
+            if (c == null || Selected || Loading || Audio || ActiveDownloads > 0) return;
+            try { if (!c.IsSuspended) await c.TrySuspendAsync(); } catch (Exception) { }
         }
 
         void Release()

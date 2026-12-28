@@ -65,6 +65,7 @@ namespace Lumen
                                 : p == "/form" ? "<title>Форма</title><textarea id=t></textarea>"
                                 : p == "/ads" ? "<title>Реклама</title><script>window.ad='wait'</script><script src='https://www.googletagmanager.com/gtag/js?id=G-1' onload=\"ad='loaded'\" onerror=\"ad='blocked'\"></script>"
                                 : p == "/popup" ? "<title>Батько</title><a id=a target=_blank rel=opener href=/child>x</a><button id=b onclick=\"window.k=window.open('/child','','width=400,height=300')\">відкрити</button>"
+                                : p == "/auto" ? "<title>Сама</title><script>setTimeout(()=>window.open('/child'),300)</script>"
                                 : p == "/child" ? "<title>Дитина</title><script>document.title=window.opener?'Дитина з батьком':'Дитина сама'</script>"
                                 : "<title>Сторінка " + p.Trim('/') + "</title><h1>" + p + "</h1><script>window.mark=0</script>";
                             var b = Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8>" + body); r.ContentType = "text/html; charset=utf-8"; r.OutputStream.Write(b, 0, b.Length); r.Close();
@@ -158,8 +159,8 @@ namespace Lumen
             Store.Settings.AdAllow.Add("localhost"); await Load(other, B + "ads"); await Until(() => false, 2); Check("вимикач для сайту діє", await Js(other, "ad") == "\"loaded\"", await Js(other, "ad")); Store.Settings.AdAllow.Clear();
 
             // нові вікна зі сторінок
-            await Load(other, B + "popup"); int n0 = w.Tabs.Count;
-            await Js(other, "b.click()"); await Task.Delay(700); Check("спливне вікно без кліку зупинено", w.Tabs.Count == n0 && w.Notice.IsVisible); 
+            int n0 = w.Tabs.Count; await Load(other, B + "auto"); await Task.Delay(1200); Check("спливне вікно без кліку зупинено", w.Tabs.Count == n0 && w.Notice.IsVisible); 
+            await Load(other, B + "popup"); await Task.Delay(300);
             var pb = other.View.PointToScreen(new System.Windows.Point(60 , 20)); Native.SetCursorPos((int)pb.X, (int)pb.Y); await Task.Delay(100); Native.mouse_event(2, 0, 0, 0, UIntPtr.Zero); Native.mouse_event(4, 0, 0, 0, UIntPtr.Zero);
             await Until(() => w.Tabs.Count == n0 + 1 && w.Current.Title.StartsWith("Дитина"), 6); Check("вікно за кліком відкрилось і бачить батька", w.Current.Title == "Дитина з батьком", w.Current.Title);
             Shot("popup"); if (w.Current != other) w.CloseTab(w.Current);
@@ -207,8 +208,9 @@ namespace Lumen
                 var sites = new[] { "https://www.google.com/search?q=lumen", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://web.telegram.org/k/", "https://www.tiktok.com/explore" };
                 var tabs = new List<Tab>(); bool first = true;
                 foreach (var u in sites) { var sw = Stopwatch.StartNew(); var t = first ? one : w.OpenTab(Urls.NewTab, true); first = false; tabs.Add(t); await Load(t, u); Say("     " + Urls.Host(u) + ": завантажено за " + sw.ElapsedMilliseconds + " мс, назва «" + t.Title + "»"); await Task.Delay(6000); Shot("site-" + Urls.Host(u)); }
-                await Task.Delay(8000); Say("     Пам'ять, 4 сайти відкрито: " + await Engine.MemoryMb() + " МБ");
-                foreach (var t in tabs) if (!t.Selected) await t.Sleep(true); await Task.Delay(8000); Say("     Пам'ять, 3 із 4 сплять: " + await Engine.MemoryMb() + " МБ"); Shot("asleep");
+                w.Select(one); await Task.Delay(40000); Say("     Пам'ять, 4 сайти відкрито: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail());
+                foreach (var t in tabs) await t.Freeze(); await Task.Delay(15000); Say("     Пам'ять, 3 із 4 завмерли: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail());
+                foreach (var t in tabs) if (!t.Selected) await t.Sleep(true); await Task.Delay(8000); Say("     Пам'ять, 3 із 4 сплять: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail()); Shot("asleep");
                 foreach (var t in tabs.Skip(1)) w.CloseTab(t, false);
                 w.Select(one); one.Navigate(B + "a"); await Task.Delay(1500);
                 var y1 = w.OpenTab(B + "y1", true); w.OpenTab(B + "y2", true); await Task.Delay(1500); w.Pin(y1, true);

@@ -32,7 +32,7 @@ foreach ($i in 1..3) {
   $sw = [Diagnostics.Stopwatch]::StartNew(); $r = Start-Process "$dir\Lumen.exe" -PassThru
   while (-not $r.MainWindowHandle -or $r.MainWindowHandle -eq 0) { Start-Sleep -Milliseconds 10; $r.Refresh(); if ($sw.ElapsedMilliseconds -gt 20000) { break } }
   $log += "Запуск $i`: вікно за $($sw.ElapsedMilliseconds) мс"
-  Start-Sleep 4; $r.Refresh(); $log += "  порожнє вікно займає $([math]::Round($r.PrivateMemorySize64/1MB)) МБ"
+  Start-Sleep 4; $r.Refresh(); $log += "  порожнє вікно займає $([math]::Round($r.PrivateMemorySize64/1MB)) МБ, як у Диспетчері: $([math]::Round((Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object IDProcess -eq $r.Id).WorkingSetPrivate/1MB)) МБ"
   if ($i -lt 3) { $r.CloseMainWindow() | Out-Null; $r.WaitForExit(8000) | Out-Null }
 }
 'marker' | Out-File "$env:LOCALAPPDATA\Lumen\keep.txt"
@@ -51,9 +51,10 @@ $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
 if (Test-Path $chrome) {
   $ud = "$env:TEMP\chrome-data"
   Start-Process $chrome "--user-data-dir=`"$ud`" --no-first-run --no-default-browser-check https://www.google.com/search?q=lumen https://www.youtube.com/watch?v=aqz-KE-bpKQ https://web.telegram.org/k/ https://www.tiktok.com/explore"
-  Start-Sleep 45
-  $m = (Get-Process chrome | Measure-Object PrivateMemorySize64 -Sum).Sum/1MB
-  "Chrome, ті самі 4 сайти: $([math]::Round($m)) МБ" | Out-File "$out\chrome.txt" -Encoding utf8
+  Start-Sleep 65
+  $c = Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object Name -like 'chrome*'; $m = ($c | Measure-Object WorkingSetPrivate -Sum).Sum/1MB
+  "Chrome, ті самі 4 сайти: $([math]::Round($m)) МБ: $(($c | ForEach-Object { [math]::Round($_.WorkingSetPrivate/1MB) } | Sort-Object -Descending) -join ', ')" | Out-File "$out\chrome.txt" -Encoding utf8
+  Add-Type -A System.Drawing; $b = New-Object Drawing.Bitmap 1440,900; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0,0,0,0,$b.Size); $b.Save("$out\chrome.png")
   Get-Process chrome | Stop-Process -Force
 }
 }

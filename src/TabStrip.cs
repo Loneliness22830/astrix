@@ -211,7 +211,16 @@ namespace Lumen
             if (_moving) { t.Window?.Strip.DropTab(); t.Window?.SessionChanged(); }
         }
 
+        static bool _inside;
         static void Tick(object s, EventArgs e)
+        {
+            // Показ нового вікна сам викликає малювання, тож захищаємось від повторного входу
+            if (_inside || _tab == null) return;
+            _inside = true;
+            try { Step(); } finally { _inside = false; }
+        }
+
+        static void Step()
         {
             if (!Native.MainButtonDown || _tab.Window == null) { End(); return; }
             Native.GetCursorPos(out var p);

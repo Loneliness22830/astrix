@@ -110,6 +110,7 @@ namespace Lumen
         {
             int min = Store.Settings.SleepMinutes;
             if (min <= 0) return;
+            foreach (var t in Lumen.MainWindow.All.SelectMany(w => w.Tabs).Where(t => !t.Selected && !t.Pinned && t.View != null && DateTime.Now - t.LastUsed > TimeSpan.FromMinutes(2) && !Store.Settings.NoSleep.Contains(Urls.Host(t.Url))).ToList()) await t.Freeze();
             foreach (var t in Lumen.MainWindow.All.SelectMany(w => w.Tabs).ToList())
                 if (!t.Selected && !t.Pinned && t.View != null && DateTime.Now - t.LastUsed > TimeSpan.FromMinutes(min) && !Store.Settings.NoSleep.Contains(Urls.Host(t.Url)))
                     if (!await t.Sleep()) t.LastUsed = DateTime.Now - TimeSpan.FromMinutes(min - 1);   // спробуємо пізніше

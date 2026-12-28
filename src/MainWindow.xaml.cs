@@ -119,7 +119,7 @@ namespace Lumen
             at = Math.Max(at, Tabs.Count(x => x.Pinned));
             Tabs.Insert(at, t); Hook(t);
             Strip.Sync();
-            if (url != null && !Urls.IsInternal(url)) t.Navigate(url); else if (url != null) { t.Url = url; t.Title = Tab.PageTitle(url); }
+            if (url != null && !Urls.IsInternal(url)) t.Navigate(url); else if (url != null) t.Begin(url);
             if (select || Current == null) Select(t);
             SessionChanged();
             return t;
@@ -301,6 +301,7 @@ namespace Lumen
             var v = Current?.View;
             if (v == null || Current.Internal) return;
             v.ZoomFactor = dir == 0 ? 1 : dir > 0 ? Steps.FirstOrDefault(x => x > v.ZoomFactor + .01) is double u && u > 0 ? u : 5 : Steps.LastOrDefault(x => x < v.ZoomFactor - .01) is double d && d > 0 ? d : .25;
+            SyncZoom(Current);
         }
 
         void BookmarksChanged() { DrawBar(); SyncBar(); }
@@ -539,7 +540,7 @@ namespace Lumen
             {
                 Item("Нова вкладка", "\uE710", () => OpenTab(Urls.NewTab, true), "Ctrl+T"),
                 Item("Нове вікно", "\uE78B", () => NewWindow(false), "Ctrl+N"),
-                Item("Нове приватне вікно", "\uE727", () => NewWindow(true), "Ctrl+Shift+N"),
+                Item("Нове приватне вікно", "\uED1A", () => NewWindow(true), "Ctrl+Shift+N"),
                 new Separator(),
                 Item("Закладки", "\uE734", () => OpenPage(Urls.Bookmarks), "Ctrl+Shift+O"),
                 Item("Історія", "\uE81C", () => OpenPage(Urls.History), "Ctrl+H"),

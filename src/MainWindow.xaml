@@ -9,7 +9,7 @@
       <DockPanel x:Name="TitleRow" Height="42" Background="Transparent">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="10,3,4,0">
           <Border x:Name="PrivateBadge" Visibility="Collapsed" CornerRadius="9" Background="{DynamicResource Surface}" Padding="11,0,12,0" Height="28" Margin="0,2,8,0"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="&#xE727;" FontFamily="{StaticResource IconFont}" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,1,8,0"/><TextBlock Text="Приватне" FontSize="12.5"/></StackPanel></Border>
+            <TextBlock Text="&#xED1A;" FontFamily="{StaticResource IconFont}" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,1,8,0"/><TextBlock Text="Приватне" FontSize="12.5"/></StackPanel></Border>
           <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Min_Click" ToolTip="Згорнути"/>
           <Button x:Name="MaxBtn" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Max_Click" ToolTip="Розгорнути"/>
           <Button Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="Закрити"/>
