@@ -64,7 +64,7 @@ namespace Lumen
                             }
                             string body = p == "/long" ? "<title>Довга</title><body style='height:9000px'>початок" + string.Concat(Enumerable.Repeat("<p>лампа світло лампа</p>", 20))
                                 : p == "/form" ? "<title>Форма</title><textarea id=t></textarea>"
-                                : p == "/ads" ? "<title>Реклама</title><script>window.ad='wait'</script><script src='https://www.googletagmanager.com/gtag/js?id=G-1' onload=\"ad='loaded'\" onerror=\"ad='blocked'\"></script>"
+                                : p == "/ads" ? "<title>Реклама</title><script>window.ad='wait'</script><script src='https://static.criteo.net/js/ld/ld.js' onload=\"ad='loaded'\" onerror=\"ad='blocked'\"></script>"
                                 : p == "/popup" ? "<title>Батько</title><a id=a target=_blank rel=opener href=/child>x</a><button id=b onclick=\"window.k=window.open('/child','','width=400,height=300')\">відкрити</button>"
                                 : p == "/film" ? "<title>Фільм</title><video id=v muted style='width:100%'></video><script>window.st='...';(async()=>{const m=new MediaSource();v.src=URL.createObjectURL(m);await new Promise(r=>m.onsourceopen=r);const b=m.addSourceBuffer('video/mp4; codecs=\"avc1.64001f\"');const d=await(await fetch('/seg.mp4')).arrayBuffer();const go=()=>new Promise((r,j)=>{b.onupdateend=r;b.onerror=j;b.appendBuffer(d)});let n=0;try{for(;n<260;n++){b.timestampOffset=n*2;await go();if(n==2)v.play()}st='додано '+n}catch(e){st='межа після '+n+' ('+e.name+')'}})()</script>"
                                 : p == "/auto" ? "<title>Сама</title><script>setTimeout(()=>window.open('/child'),300)</script>"
@@ -170,7 +170,7 @@ namespace Lumen
             Check("uBlock Origin Lite працює", Guard.Full, Guard.Problem ?? ""); if (Guard.Full) { Say("     списки: " + await Guard.Ask("{what:'getEnabledRulesets'}")); Say("     режим: " + await Guard.Ask("{what:'getDefaultFilteringMode'}")); }
             await AdBlock.Toggle(other.Url); await Load(other, B + "a"); await Load(other, B + "ads"); await Until(() => false, 2); Check("вимикач для сайту діє", await Js(other, "ad") == "\"loaded\"", await Js(other, "ad")); await AdBlock.Toggle(other.Url); await Load(other, B + "a"); await Load(other, B + "ads"); await Task.Delay(1200); Check("і вмикається знову", await Js(other, "ad") == "\"blocked\"", await Js(other, "ad"));
             await Guard.Switch(false); await Load(other, B + "a"); await Load(other, B + "ads"); await Task.Delay(2000); Check("загальний вимикач діє", await Js(other, "ad") == "\"loaded\"", await Js(other, "ad")); await Guard.Switch(true);
-            await Load(other, "https://uakino.best/"); await Task.Delay(5000); Shot("uakino"); await Load(other, "https://www.speedtest.net/"); await Task.Delay(5000); Shot("speedtest");
+            await Load(other, "https://www.speedtest.net/"); await Task.Delay(5000); Shot("speedtest"); w.ShieldBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(600); Shot("shield"); w.Panel.IsOpen = false;
 
             // нові вікна зі сторінок
             int n0 = w.Tabs.Count; await Load(other, B + "auto"); await Task.Delay(1200); Check("спливне вікно без кліку зупинено", w.Tabs.Count == n0 && w.Notice.IsVisible); 

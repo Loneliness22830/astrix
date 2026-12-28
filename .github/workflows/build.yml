@@ -59,6 +59,8 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           $ver = ([xml](Get-Content src/Lumen.csproj)).Project.PropertyGroup[0].Version
+          # З помилками в перевірках не випускаємо
+          if (Select-String -Path results/test*.txt -Pattern '^FAIL' -Quiet) { Write-Error 'Є непройдені перевірки'; exit 1 }
           gh release create "v$ver" out/Lumen-Setup.exe --title "Lumen $ver" --notes-file NOTES.md --target $env:GITHUB_SHA
       - name: Результати
         if: always()
