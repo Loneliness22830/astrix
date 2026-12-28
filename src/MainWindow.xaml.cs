@@ -32,7 +32,7 @@ namespace Lumen
         readonly Dictionary<string, FrameworkElement> _pages = new Dictionary<string, FrameworkElement>();
         ContextMenu _menu; Action _noticeAction;
         bool _full, _fullByPage, _typing, _completing; Native.RECT _before; bool _beforeMax;
-        List<SavedTab> Closed => Private ? _closedPrivate : _closed;
+        List<SavedTab> ClosedTabs => Private ? _closedPrivate : _closed;
 
         public MainWindow() : this(false) { }
         public MainWindow(bool isPrivate)
@@ -193,7 +193,7 @@ namespace Lumen
         {
             int i = Tabs.IndexOf(t);
             if (i < 0) return;
-            if (remember && t.Url != Urls.NewTab) { Closed.Add(new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.Pinned }); if (Closed.Count > 50) Closed.RemoveAt(0); }
+            if (remember && t.Url != Urls.NewTab) { ClosedTabs.Add(new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.Pinned }); if (ClosedTabs.Count > 50) ClosedTabs.RemoveAt(0); }
             if (Tabs.Count == 1) { Close(); return; }
             Take(t, i);
             t.Close();
@@ -213,8 +213,8 @@ namespace Lumen
 
         public void ReopenTab()
         {
-            if (Closed.Count == 0) return;
-            var s = Closed[Closed.Count - 1]; Closed.RemoveAt(Closed.Count - 1);
+            if (ClosedTabs.Count == 0) return;
+            var s = ClosedTabs[ClosedTabs.Count - 1]; ClosedTabs.RemoveAt(ClosedTabs.Count - 1);
             var t = OpenTab(s.Url, true); t.Title = s.Title;
             if (s.Pinned) Pin(t, true);
         }
@@ -525,7 +525,7 @@ namespace Lumen
                 l.Add(new Separator());
             }
             l.Add(Item("Закрити інші вкладки", "\uE8BB", () => { foreach (var x in Tabs.Where(x => x != t && !x.Pinned).ToList()) CloseTab(x); }, null, Tabs.Any(x => x != t && !x.Pinned)));
-            l.Add(Item("Повернути закриту", "\uE7A7", ReopenTab, "Ctrl+Shift+T", Closed.Count > 0));
+            l.Add(Item("Повернути закриту", "\uE7A7", ReopenTab, "Ctrl+Shift+T", ClosedTabs.Count > 0));
             l.Add(Item("Закрити", "\uE711", () => CloseTab(t), "Ctrl+W"));
             ShowMenu(at, l);
         }

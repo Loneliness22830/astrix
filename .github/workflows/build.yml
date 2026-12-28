@@ -28,7 +28,7 @@ jobs:
           $iscc = & $find
           if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = & $find }
           $ver = ([xml](Get-Content src/Lumen.csproj)).Project.PropertyGroup[0].Version
-          & $iscc.FullName "/DVer=$ver" installer.iss 2>&1 | Tee-Object results/iscc.txt
+          & $iscc.FullName "/DLumenVer=$ver" installer.iss 2>&1 | Tee-Object results/iscc.txt
           if ($LASTEXITCODE) { exit 1 }
       - name: Перевірки
         shell: powershell

@@ -186,7 +186,7 @@ namespace Lumen
             return Math.Max(pins, Math.Min(Items.Count - 1, k));
         }
 
-        public void Drop() { Dragged = null; Layout(true); }
+        public void DropTab() { Dragged = null; Layout(true); }
     }
 
     /// Перетягування: усередині смуги, в окреме вікно й назад у будь-яке інше вікно.
@@ -208,7 +208,7 @@ namespace Lumen
             if (_tab == null) return;
             CompositionTarget.Rendering -= Tick;
             var t = _tab; _tab = null;
-            if (_moving) { t.Window?.Strip.Drop(); t.Window?.SessionChanged(); }
+            if (_moving) { t.Window?.Strip.DropTab(); t.Window?.SessionChanged(); }
         }
 
         static void Tick(object s, EventArgs e)
@@ -247,7 +247,7 @@ namespace Lumen
                     var n = new MainWindow(w.Private) { Width = w.RestoreBounds.Width, Height = w.RestoreBounds.Height, WindowStartupLocation = WindowStartupLocation.Manual };
                     n.Left = w.RestoreBounds.Left + 40; n.Top = w.RestoreBounds.Top + 40;
                     n.Show();
-                    w.Strip.Drop();
+                    w.Strip.DropTab();
                     w.SendTab(_tab, n, 0);
                     n.UpdateLayout(); n.Activate();
                 }

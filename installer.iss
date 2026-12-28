@@ -1,14 +1,14 @@
 ﻿; Один файл-інсталятор. Права адміністратора не потрібні.
-#ifndef Ver
-  #define Ver "0.1.0"
+#ifndef LumenVer
+  #define LumenVer "0.1.0"
 #endif
 [Setup]
 AppId={{5B1D6B7E-3C0A-4E55-9A77-1F0C6C4E1A01}
 AppName=Lumen
-AppVersion={#Ver}
-AppVerName=Lumen {#Ver}
+AppVersion={#LumenVer}
+AppVerName=Lumen {#LumenVer}
 AppPublisher=Lumen
-VersionInfoVersion={#Ver}
+VersionInfoVersion={#LumenVer}
 DefaultDirName={autopf}\Lumen
 DisableDirPage=no
 DisableProgramGroupPage=yes
