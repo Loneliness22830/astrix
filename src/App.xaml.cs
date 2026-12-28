@@ -29,10 +29,10 @@ namespace Lumen
             DispatcherUnhandledException += (s, a) =>
             {
                 Log(a.Exception); a.Handled = true;
-                if (MainWindow.All.Count == 0) Shutdown(1);
+                if (Lumen.MainWindow.All.Count == 0) Shutdown(1);
             };
             Store.Init(); Downloads.Init();
-            SessionEnding += (s, a) => { Quitting = true; MainWindow.CaptureSession(); Store.Flush(); };
+            SessionEnding += (s, a) => { Quitting = true; Lumen.MainWindow.CaptureSession(); Store.Flush(); };
             Listen();
             Open(e.Args, true);
             var sleep = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(30) };
@@ -62,12 +62,12 @@ namespace Lumen
             if (start)
             {
                 if (!priv && Store.Settings.Restore && Store.Session.Any(w => w.Tabs.Count > 0))
-                    foreach (var s in Store.Session.Where(w => w.Tabs.Count > 0).ToList()) new MainWindow(false).Restore(s);
-                else if (urls.Count == 0 || priv) { var w = new MainWindow(priv); w.Show(); if (urls.Count == 0) w.OpenTab(Urls.NewTab, true); }
+                    foreach (var s in Store.Session.Where(w => w.Tabs.Count > 0).ToList()) new Lumen.MainWindow(false).Restore(s);
+                else if (urls.Count == 0 || priv) { var w = new Lumen.MainWindow(priv); w.Show(); if (urls.Count == 0) w.OpenTab(Urls.NewTab, true); }
             }
-            var win = MainWindow.LastActive(priv);
-            if (win == null || priv && !start) { win = new MainWindow(priv); win.Show(); if (urls.Count == 0) win.OpenTab(Urls.NewTab, true); }
-            else if (args.Contains("--new-window") && !start) { win = new MainWindow(false); win.Show(); if (urls.Count == 0) win.OpenTab(Urls.NewTab, true); }
+            var win = Lumen.MainWindow.LastActive(priv);
+            if (win == null || priv && !start) { win = new Lumen.MainWindow(priv); win.Show(); if (urls.Count == 0) win.OpenTab(Urls.NewTab, true); }
+            else if (args.Contains("--new-window") && !start) { win = new Lumen.MainWindow(false); win.Show(); if (urls.Count == 0) win.OpenTab(Urls.NewTab, true); }
             foreach (var u in urls) win.OpenTab(u, true);
             if (!start) { if (win.WindowState == WindowState.Minimized) win.WindowState = WindowState.Normal; win.Activate(); Native.SetForegroundWindow(win.Handle); }
         }
@@ -110,7 +110,7 @@ namespace Lumen
         {
             int min = Store.Settings.SleepMinutes;
             if (min <= 0) return;
-            foreach (var t in MainWindow.All.SelectMany(w => w.Tabs).ToList())
+            foreach (var t in Lumen.MainWindow.All.SelectMany(w => w.Tabs).ToList())
                 if (!t.Selected && !t.Pinned && t.View != null && DateTime.Now - t.LastUsed > TimeSpan.FromMinutes(min) && !Store.Settings.NoSleep.Contains(Urls.Host(t.Url)))
                     if (!await t.Sleep()) t.LastUsed = DateTime.Now - TimeSpan.FromMinutes(min - 1);   // спробуємо пізніше
         }
@@ -123,19 +123,19 @@ namespace Lumen
             Current.Dispatcher.BeginInvoke(new Action(() =>
             {
                 Engine.Reset();
-                foreach (var w in MainWindow.All.ToList()) foreach (var t in w.Tabs.ToList()) t.EngineDied();
-                foreach (var w in MainWindow.All.ToList()) w.Current?.Wake();
+                foreach (var w in Lumen.MainWindow.All.ToList()) foreach (var t in w.Tabs.ToList()) t.EngineDied();
+                foreach (var w in Lumen.MainWindow.All.ToList()) w.Current?.Wake();
                 _dying = false;
             }));
         }
 
-        public static void ApplyTheme() { foreach (var w in MainWindow.All) w.ApplyTheme(); }
+        public static void ApplyTheme() { foreach (var w in Lumen.MainWindow.All) w.ApplyTheme(); }
 
         public static bool Quit()
         {
-            if (Downloads.Any && !Ask.Show(MainWindow.LastActive(null), "Завантаження ще триває", "Якщо закрити браузер, файл не довантажиться.", "Закрити", "Зачекати")) return false;
-            Quitting = true; MainWindow.CaptureSession();
-            foreach (var w in MainWindow.All.ToList()) w.Close();
+            if (Downloads.Any && !Ask.Show(Lumen.MainWindow.LastActive(null), "Завантаження ще триває", "Якщо закрити браузер, файл не довантажиться.", "Закрити", "Зачекати")) return false;
+            Quitting = true; Lumen.MainWindow.CaptureSession();
+            foreach (var w in Lumen.MainWindow.All.ToList()) w.Close();
             Finish();
             return true;
         }
