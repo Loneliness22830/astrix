@@ -172,6 +172,8 @@ namespace Lumen
                 o.IsInPrivateModeEnabled = Private;
                 await view.EnsureCoreWebView2Async(env, o);
                 if (View != view) return null;
+                if (!Private) await Guard.Ready(view.CoreWebView2, env);
+                if (View != view) return null;
                 Wire(view.CoreWebView2, env);
                 return view.CoreWebView2;
             }
@@ -196,7 +198,7 @@ namespace Lumen
             st.IsWebMessageEnabled = false;
             core.Profile.PreferredColorScheme = Theme.Dark || Private ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
             core.IsMuted = Muted;
-            AdBlock.Attach(core, env, this);
+            if (Private || !Guard.Full) AdBlock.Attach(core, env, this);
 
             core.NavigationStarting += (s, e) => { Loading = true; Blocked = 0; _shown = false; Native.GetAsyncKeyState(4); Raise(); };
             core.ContentLoading += (s, e) => { if (!_shown) { _shown = true; if (View != null) View.DefaultBackgroundColor = System.Drawing.Color.White; } };
@@ -242,6 +244,7 @@ namespace Lumen
                 e.Handled = true;
                 var uri = e.Uri;
                 if (!e.IsUserInitiated) { Window?.PopupBlocked(uri); return; }
+                if (AdBlock.OnFor(Url) && AdBlock.Listed(Urls.Host(uri))) return;      // рекламна вкладка за кліком
                 bool back = Native.Down(0x11) && !Native.Down(0x10) || (Native.GetAsyncKeyState(4) & 0x8001) != 0;
                 var def = e.GetDeferral();
                 try

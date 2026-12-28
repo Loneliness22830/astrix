@@ -12,13 +12,21 @@ namespace Lumen
     {
         static Task<CoreWebView2Environment> _env;
         public static Task<CoreWebView2Environment> Env() => _env ?? (_env = Create());
-        public static void Reset() => _env = null;
+        public static void Reset() { _env = null; Guard.Reset(); }
 
         static Task<CoreWebView2Environment> Create()
         {
             // process-per-site: кілька вкладок одного сайту живуть в одному процесі.
             // Різні сайти лишаються ізольованими, захист рушія не змінюється.
-            var o = new CoreWebView2EnvironmentOptions("--process-per-site") { Language = "uk" };
+            // Далі економія пам'яті, захисту не торкається:
+            //  - відео тримає наперед до 60 МБ замість 150;
+            //  - попередні сторінки не лишаються цілими в пам'яті;
+            //  - немає запасного порожнього процесу.
+            var args = "--process-per-site --mse-video-buffer-size-limit-mb=60 --mse-audio-buffer-size-limit-mb=6 --disable-features=BackForwardCache,SpareRendererForSitePerProcess";
+#if SELFTEST
+            args = Environment.GetEnvironmentVariable("LUMEN_ARGS") ?? args;
+#endif
+            var o = new CoreWebView2EnvironmentOptions(args) { Language = "uk", AreBrowserExtensionsEnabled = true };
             return CoreWebView2Environment.CreateAsync(null, Path.Combine(Store.Dir, "Profile"), o);
         }
 
@@ -85,13 +93,15 @@ namespace Lumen
 
         public static bool OnFor(string pageUrl) => Store.Settings.AdBlock && !Store.Settings.AdAllow.Contains(Urls.Host(pageUrl));
 
-        public static void Toggle(string pageUrl)
+        public static async Task Toggle(string pageUrl)
         {
             var h = Urls.Host(pageUrl);
             if (h == "") return;
-            if (!Store.Settings.AdAllow.Remove(h)) Store.Settings.AdAllow.Add(h);
-            Store.SaveSettings();
+            bool on = Store.Settings.AdAllow.Remove(h); if (!on) Store.Settings.AdAllow.Add(h);
+            Store.SaveSettings(); await Guard.Site(h, on);
         }
+
+        public static bool Listed(string host) => host != "" && Domains.Any(d => host == d || host.EndsWith("." + d));
 
         public static void Attach(CoreWebView2 core, CoreWebView2Environment env, Tab tab)
         {

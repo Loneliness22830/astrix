@@ -27,6 +27,8 @@ namespace Lumen
         public bool Restore { get; set; } = true;
         public int SleepMinutes { get; set; } = 10;
         public bool AdBlock { get; set; } = true;
+        public string AdId { get; set; }
+        public string AdVersion { get; set; }
         public string Tabs { get; set; } = "left";      // left, right, top, bottom
         public bool Compact { get; set; }
         public double Side { get; set; } = 280;

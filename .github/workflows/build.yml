@@ -7,7 +7,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -18,9 +18,14 @@ jobs:
           New-Item -ItemType Directory -Force results | Out-Null
           dotnet build src/Lumen.csproj -c Release -o publish 2>&1 | Tee-Object results/build.txt
           if ($LASTEXITCODE) { exit 1 }
+          # Блокувальник реклами: офіційна збірка uBlock Origin Lite, закріплена на перевіреній версії
+          git init -q ubol; git -C ubol fetch -q --depth 1 https://github.com/uBlockOrigin/uBOL-home 5705e9eec17ee113608b48526857cb5f2dc73bca; git -C ubol checkout -q FETCH_HEAD
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item ubol/chromium publish/adblock -Recurse
           Remove-Item src/obj -Recurse -Force
           dotnet build src/Lumen.csproj -c Release -o publish-test -p:SelfTest=true 2>&1 | Tee-Object results/build-test.txt
           if ($LASTEXITCODE) { exit 1 }
+          Copy-Item ubol/chromium publish-test/adblock -Recurse
       - name: Інсталятор
         shell: pwsh
         run: |
@@ -32,7 +37,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
       - name: Перевірка програми
         if: "!contains(github.event.head_commit.message, '[quick]')"
-        timeout-minutes: 12
+        timeout-minutes: 15
         continue-on-error: true
         shell: cmd
         run: powershell -ExecutionPolicy Bypass -File tools/ci-test.ps1 app

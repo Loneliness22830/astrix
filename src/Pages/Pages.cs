@@ -350,7 +350,7 @@ namespace Lumen
             Title("Пам'ять");
             Row("Присипляти вкладки", "Якщо вкладку не чіпали стільки хвилин, вона звільняє пам'ять. Закріплені вкладки, музика, завантаження й недописаний текст не засинають.", Choice(s.SleepMinutes, v => s.SleepMinutes = v, ("5", 5), ("10", 10), ("30", 30), ("Ніколи", 0)));
             Title("Захист");
-            Row("Блокувати рекламу й трекери", s.AdAllow.Count > 0 ? "Вимкнено на сайтах: " + string.Join(", ", s.AdAllow) : "Вимкнути для окремого сайту можна щитом угорі праворуч.", Sw(s.AdBlock, v => s.AdBlock = v));
+            Row("Блокувати рекламу й трекери", s.AdAllow.Count > 0 ? "Вимкнено на сайтах: " + string.Join(", ", s.AdAllow) : "uBlock Origin Lite, працює на всіх сайтах. Для окремого сайту вимикається щитом угорі праворуч.", Sw(s.AdBlock, v => _ = Guard.Switch(v)));
             Row("Очистити дані", "Історія, файли cookie й кеш. На сайтах доведеться увійти знову. Закладки й паролі залишаться.", Ui.Button("Очистити", "Soft", Clear));
             Title("Оновлення");
             Upd();
@@ -358,6 +358,7 @@ namespace Lumen
             if (Updater.Ready != null) b.Children.Add(Ui.Button("Що нового", "Primary", () => W.Update_Click(null, null))); else b.Children.Add(Ui.Button("Перевірити", "Soft", async () => { await Updater.Check(); if (IsVisible) Refresh(); }));
             Row("Lumen", null, b, _upd);
             Row("Перевіряти нові версії самостійно", null, Sw(s.AutoUpdate, v => s.AutoUpdate = v));
+            _l.Children.Add(Ui.Note("Рекламу блокує uBlock Origin Lite, вільна програма Raymond Hill (GPL 3), github.com/uBlockOrigin/uBOL-home. Шрифт Onest (OFL).", 10));
             _l.Children.Add(Ui.Note("Закладки, історія та налаштування зберігаються лише на цьому комп'ютері. Паролі зашифровано й зберігає рушій WebView2.", 10));
         }
 

@@ -458,6 +458,7 @@ namespace Lumen
                 A("\uE8AB", "Вкладки зліва", "", () => MoveTabs("left")), A("\uE8AB", "Вкладки справа", "", () => MoveTabs("right")), A("\uE8AB", "Вкладки зверху", "", () => MoveTabs("top")), A("\uE8AB", "Вкладки знизу", "", () => MoveTabs("bottom")),
                 A("\uE740", "На весь екран", "F11", () => SetFullScreen(!_full, false)),
             };
+            l.Add(A("\uEA18", Store.Settings.AdBlock ? "Вимкнути блокування реклами всюди" : "Увімкнути блокування реклами", "", async () => { await Guard.Switch(!Store.Settings.AdBlock); foreach (var w in All) w.SyncBar(); Current?.Reload(); }));
             if (!Flat) l.Add(A("\uE76B", Store.Settings.Compact ? "Розгорнути полицю" : "Згорнути полицю", "Ctrl+B", ToggleFold));
             if (ClosedTabs.Count > 0) l.Add(A("\uE7A7", "Повернути закриту вкладку", "Ctrl+Shift+T", ReopenTab));
             if (page) { l.Add(A("\uE721", "Знайти на сторінці", "Ctrl+F", OpenFind)); l.Add(A("\uE749", "Друк сторінки", "Ctrl+P", () => Current.Core?.ShowPrintUI())); l.Add(A("\uE718", Current.Pinned ? "Відкріпити вкладку" : "Закріпити вкладку", "", () => Pin(Current, !Current.Pinned))); l.Add(A("\uE8F4", "Нова група з цією вкладкою", "", () => AskGroup(Current))); }
@@ -638,12 +639,13 @@ namespace Lumen
         {
             var t = Current; bool on = AdBlock.OnFor(t.Url);
             var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = on, IsEnabled = Store.Settings.AdBlock };
-            sw.Click += (a, b) => { AdBlock.Toggle(t.Url); Panel.IsOpen = false; SyncBar(); t.Reload(); };
+            sw.Click += async (a, b) => { var j = AdBlock.Toggle(t.Url); Panel.IsOpen = false; SyncBar(); await j; t.Reload(); };
             var row = new DockPanel(); DockPanel.SetDock(sw, Dock.Right); row.Children.Add(sw);
             row.Children.Add(Ui.Text("Блокувати рекламу й трекери", 15, true));
             var p = new StackPanel(); p.Children.Add(row);
             p.Children.Add(Ui.Note(Urls.Host(t.Url)));
-            p.Children.Add(Ui.Note(!Store.Settings.AdBlock ? "Блокування вимкнено для всіх сайтів у налаштуваннях." : on ? "Заблоковано на цій сторінці: " + t.Blocked + ". Якщо сайт працює дивно, вимкніть перемикач." : "На цьому сайті нічого не блокується.", 8));
+            var all = Ui.Button(Store.Settings.AdBlock ? "Вимкнути на всіх сайтах" : "Увімкнути на всіх сайтах", "Soft", async () => { bool to = !Store.Settings.AdBlock; Panel.IsOpen = false; await Guard.Switch(to); SyncBar(); t.Reload(); }); all.HorizontalAlignment = HorizontalAlignment.Left; all.Margin = new Thickness(0, 14, 0, 0);
+            p.Children.Add(Ui.Note(!Store.Settings.AdBlock ? "Блокування вимкнено для всіх сайтів у налаштуваннях." : on ? (Private || !Guard.Full ? "Заблоковано на цій сторінці: " + t.Blocked + ". " : "Працює uBlock Origin Lite. ") + "Якщо сайт працює дивно або просить вимкнути блокувальник, вимкніть перемикач." : "На цьому сайті нічого не блокується.", 8)); p.Children.Add(all);
             return p;
         });
 

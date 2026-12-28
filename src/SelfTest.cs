@@ -55,6 +55,7 @@ namespace Lumen
                         try
                         {
                             var p = c.Request.Url.AbsolutePath; var r = c.Response;
+                            if (p == "/seg.mp4") { var sb = File.ReadAllBytes(Environment.GetEnvironmentVariable("LUMEN_SEG")); r.ContentType = "video/mp4"; r.OutputStream.Write(sb, 0, sb.Length); r.Close(); return; }
                             if (p == "/file.bin")
                             {
                                 r.ContentType = "application/octet-stream"; r.AddHeader("Content-Disposition", "attachment; filename=lumen-test.bin"); r.ContentLength64 = 6000000;
@@ -65,6 +66,7 @@ namespace Lumen
                                 : p == "/form" ? "<title>Форма</title><textarea id=t></textarea>"
                                 : p == "/ads" ? "<title>Реклама</title><script>window.ad='wait'</script><script src='https://www.googletagmanager.com/gtag/js?id=G-1' onload=\"ad='loaded'\" onerror=\"ad='blocked'\"></script>"
                                 : p == "/popup" ? "<title>Батько</title><a id=a target=_blank rel=opener href=/child>x</a><button id=b onclick=\"window.k=window.open('/child','','width=400,height=300')\">відкрити</button>"
+                                : p == "/film" ? "<title>Фільм</title><video id=v muted style='width:100%'></video><script>window.st='...';(async()=>{const m=new MediaSource();v.src=URL.createObjectURL(m);await new Promise(r=>m.onsourceopen=r);const b=m.addSourceBuffer('video/mp4; codecs=\"avc1.64001f\"');const d=await(await fetch('/seg.mp4')).arrayBuffer();const go=()=>new Promise((r,j)=>{b.onupdateend=r;b.onerror=j;b.appendBuffer(d)});let n=0;try{for(;n<260;n++){b.timestampOffset=n*2;await go();if(n==2)v.play()}st='додано '+n}catch(e){st='межа після '+n+' ('+e.name+')'}})()</script>"
                                 : p == "/auto" ? "<title>Сама</title><script>setTimeout(()=>window.open('/child'),300)</script>"
                                 : p == "/child" ? "<title>Дитина</title><script>document.title=window.opener?'Дитина з батьком':'Дитина сама'</script>"
                                 : "<title>Сторінка " + p.Trim('/') + "</title><h1>" + p + "</h1><script>window.mark=0</script>";
@@ -104,6 +106,10 @@ namespace Lumen
                 Shot("restored"); return;
             }
             Serve();
+            if (stage == "film")
+            {
+                var f = w.Current; await Load(f, B + "film"); await Until(() => false, 25); Say("     Відео: " + await Js(f, "st") + ", програє " + await Js(f, "v.currentTime")); Say("     Пам'ять із відео: " + await Engine.MemoryMb() + " МБ: " + await Engine.Detail()); return;
+            }
             Shot("newtab");
             Check("нова вкладка не запускає рушій", w.Current.View == null);
             var page = (NewTabPage)w.PageHost.Child; Check("курсор стоїть у полі пошуку", page.Box.Input.IsKeyboardFocused);
@@ -160,8 +166,11 @@ namespace Lumen
             await Load(lng, B + "form"); await Js(lng, "t.value='чернетка'"); w.Select(other); Check("недописаний текст не дає заснути", !await lng.Sleep()); 
 
             // реклама
-            await Load(other, B + "ads"); await Task.Delay(1200); Check("трекер заблоковано", await Js(other, "ad") == "\"blocked\"" && other.Blocked > 0, await Js(other, "ad") + " " + other.Blocked);
-            Store.Settings.AdAllow.Add("localhost"); await Load(other, B + "ads"); await Until(() => false, 2); Check("вимикач для сайту діє", await Js(other, "ad") == "\"loaded\"", await Js(other, "ad")); Store.Settings.AdAllow.Clear();
+            await Load(other, B + "ads"); await Task.Delay(1200); Check("трекер заблоковано", await Js(other, "ad") == "\"blocked\"" , await Js(other, "ad"));
+            Check("uBlock Origin Lite працює", Guard.Full, Guard.Problem ?? ""); if (Guard.Full) { Say("     списки: " + await Guard.Ask("{what:'getEnabledRulesets'}")); Say("     режим: " + await Guard.Ask("{what:'getDefaultFilteringMode'}")); }
+            await AdBlock.Toggle(other.Url); await Load(other, B + "a"); await Load(other, B + "ads"); await Until(() => false, 2); Check("вимикач для сайту діє", await Js(other, "ad") == "\"loaded\"", await Js(other, "ad")); await AdBlock.Toggle(other.Url); await Load(other, B + "a"); await Load(other, B + "ads"); await Task.Delay(1200); Check("і вмикається знову", await Js(other, "ad") == "\"blocked\"", await Js(other, "ad"));
+            await Guard.Switch(false); await Load(other, B + "a"); await Load(other, B + "ads"); await Task.Delay(2000); Check("загальний вимикач діє", await Js(other, "ad") == "\"loaded\"", await Js(other, "ad")); await Guard.Switch(true);
+            await Load(other, "https://uakino.best/"); await Task.Delay(5000); Shot("uakino"); await Load(other, "https://www.speedtest.net/"); await Task.Delay(5000); Shot("speedtest");
 
             // нові вікна зі сторінок
             int n0 = w.Tabs.Count; await Load(other, B + "auto"); await Task.Delay(1200); Check("спливне вікно без кліку зупинено", w.Tabs.Count == n0 && w.Notice.IsVisible); 
