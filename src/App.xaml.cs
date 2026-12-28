@@ -25,6 +25,9 @@ namespace Lumen
             _pipe = "Lumen." + WindowsIdentity.GetCurrent().User.Value + "." + (uint)Store.Dir.ToLowerInvariant().GetHashCode();
             _mutex = new Mutex(true, @"Local\" + _pipe, out bool first);
             if (!first && Pass(e.Args)) { Shutdown(); return; }
+#if SELFTEST
+            if (Environment.GetEnvironmentVariable("LUMEN_NOID") == null)
+#endif
             Native.SetCurrentProcessExplicitAppUserModelID("Lumen.Browser");
             DispatcherUnhandledException += (s, a) =>
             {
